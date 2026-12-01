@@ -47,4 +47,4 @@ done
 OUTPUT="${MC_DIRECTORY}/merged/ze${ZENITH}/${NAME}.dl1.h5"
 mkdir -p "$(dirname "${OUTPUT}")"
 echo "${OUTPUT}: ${#EXISTING[@]} files"
-ctapipe-merge "${EXISTING[@]}" --output "${OUTPUT}" --overwrite --MergeTool.skip_broken_files=True
+sst1mpipe-merge "${EXISTING[@]}" --output "${OUTPUT}" --overwrite --MergeTool.skip_broken_files=True

@@ -12,7 +12,7 @@ The data of a night (R0 -> DL3) are processed by the scripts of `scripts/daily` 
 | Simulations | |
 |---|---|
 | `mc_r0_dl1.bash` | `sst1mpipe-process`, `MC_FILES_PER_TASK` simtel files per array task, per particle and zenith angle (`MC_ZENITHS`) |
-| `mc_merge.bash` | `ctapipe-merge`, one array task per merged file (5 per zenith angle): training (`MC_TRAIN_FRACTION`) and test files of each zenith angle in `merged/ze<z>/` |
+| `mc_merge.bash` | `sst1mpipe-merge`, one array task per merged file (5 per zenith angle): training (`MC_TRAIN_FRACTION`) and test files of each zenith angle in `merged/ze<z>/` |
 | `mc_merge_train.bash` | with several training zenith angles (`MC_TRAIN_ZENITHS`): their training files in `merged/train_<MODELS_NAME>/`, one array task per particle |
 | `mc_train.bash` | `sst1mpipe-train-*`: energy, particle classifier, disp in `models/<MODELS_NAME>/mono/` (image parameters) and `models/<MODELS_NAME>/stereo/` (and the impact distance and `h_max` of the HillasReconstructor, events with both telescopes), with plots |
 | `mc_dl1_dl2.bash` | `sst1mpipe-apply-models` on the test files of each zenith angle: `dl2/<MODELS_NAME>/ze<z>/stereo` (stereo models, events with both telescopes), `tel1`, `tel2` (mono models, one telescope alone); the random forests use the `MC_DL2_CPUS` CPUs of each task (default 16, `--n-jobs`) |
@@ -31,7 +31,7 @@ MC_ZENITHS="30" MC_TRAIN_ZENITHS="20 30" bash scripts/camk/submit_mc.bash
 
 and the DL2 and IRFs of ze20 with these models: `MC_START=dl2 MC_ZENITHS="20" MC_TRAIN_ZENITHS="20 30"`.
 The simulations of the zenith angles have the same CORSIKA runs (obs_id): in the training files of
-several zenith angles, the obs_ids of each zenith angle get the offset zenith × 10000000 (`offset_obs_ids.py`).
+several zenith angles, the obs_ids of each zenith angle get the offset zenith × 10000000 (`sst1mpipe-merge --obs-id-offset`).
 
 IRFs: `IRF_CUTS=optimized` (best sensitivity) or `paper` (fixed cuts of arXiv:2506.01733: 60 % gamma
 efficiency per energy bin, one theta cut of 80 % containment); background weighted to protons + helium (`IRF_BACKGROUND=p_he`,
