@@ -44,6 +44,6 @@ dependencies:
   - pip:
       # not on conda-forge; sst1mpipe itself: pip install --no-deps -e . (the dependencies from conda)
       - sst1m-cts>=1.0 # sst1m_cts_core: camera configuration of DigiCam
-      # gammapy > 2.1 (pyproject.toml): only the release candidate 2.2rc1 exists, on PyPI only.
-      # TODO: once gammapy 2.2 is on conda-forge, move it to the conda dependencies as gammapy>2.1
-      - gammapy>=2.2rc1
+      # gammapy >= 2.2 (pyproject.toml), from PyPI.
+      # TODO: once gammapy 2.2 is on conda-forge, move it to the conda dependencies
+      - gammapy>=2.2
