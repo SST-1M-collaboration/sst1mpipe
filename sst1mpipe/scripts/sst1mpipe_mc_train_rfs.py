@@ -7,7 +7,7 @@ reconstruction the resulting parameters are just averaged. For stereo reconstruc
 however, one may use additional features such as h_max or impact_distance as results
 of geometrical reconstruction.
 - Inputs are MC DL1 diffuse gamma file and MC DL1 diffuse proton file. These are usualy
-merged from individual DL1 files using sst1mpipe_merge_hdf5 script to reach satisfactory
+merged from individual DL1 files using sst1mpipe-merge to reach satisfactory
 statistics for RF training
 - Outputs are trained models in scikit.learn format (.sav)
 

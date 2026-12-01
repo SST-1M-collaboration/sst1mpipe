@@ -135,7 +135,7 @@ Random Forest training
 
 Random Forests can be trained on **DL1 MC diffuse gammas and diffuse proton** files using ``sst1mpipe_mc_train_rfs`` script (see 
 ``--help`` for possible inputs). Before running ``sst1mpipe_mc_train_rfs`` it is useful to merge many small DL1 files in given MC production (which resulted 
-from paralelized MC simulations) into a single file per particle with ``sst1mpipe_merge_hdf5`` script to reach satisfactory 
+from paralelized MC simulations) into a single file per particle with ``sst1mpipe-merge`` (e.g. ``sst1mpipe-merge --input-dir dl1/ --pattern "gamma*.h5" --output gamma.dl1.h5``) to reach satisfactory 
 statistics for RF training. Outputs are trained models in the ``scikit.learn`` format (.sav). There is RF classifier for gamma/hadron
 separation, RF regressor for energy reconstruction, and either RF regressor (``disp_vector``) or RF regressor+classifier (``disp_norm_sign``) 
 for arrival direction reconstruction depenting on the method selected (``disp_method`` field in the cfg file).
