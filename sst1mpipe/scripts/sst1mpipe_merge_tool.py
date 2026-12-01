@@ -87,7 +87,7 @@ class SST1MMergeTool(MergeTool):
             prefix="sst1mpipe-merge-", dir=Path(self.merger.output_path).parent
         )
         copies = []
-        for i, (path, offset) in enumerate(zip(self.input_files, self.obs_id_offsets)):
+        for i, (path, offset) in enumerate(zip(self.input_files, self.obs_id_offsets, strict=True)):
             copy = Path(self._tmp_dir.name) / f"{i}_{Path(path).name}"
             shutil.copy(path, copy)
             n_tables = offset_obs_ids(copy, offset)
