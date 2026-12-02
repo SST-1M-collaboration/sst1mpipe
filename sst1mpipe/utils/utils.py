@@ -26,7 +26,7 @@ from astropy.io import fits
 from astropy.table import join
 from astropy.time import Time
 from astroquery.simbad import Simbad
-from ctapipe.coordinates import CameraFrame
+from ctapipe.coordinates import TelescopeFrame
 from ctapipe.image import camera_to_shower_coordinates
 from ctapipe.instrument import SubarrayDescription
 from ctapipe.io import read_table
@@ -392,10 +392,10 @@ def add_pointing_to_events(
     tel_pointing = wobble_coords.transform_to(horizon_frame)
     event.tel[telescope].monitoring.pointing.azimuth  = tel_pointing.az.to('rad')
     event.tel[telescope].monitoring.pointing.altitude = tel_pointing.alt.to('rad')
-    event.monitoring.pointing.array_azimuth  = tel_pointing.az.to('rad')
-    event.monitoring.pointing.array_altitude = tel_pointing.alt.to('rad')
-    event.monitoring.pointing.array_ra  = wobble_coords.ra.to('rad')
-    event.monitoring.pointing.array_dec = wobble_coords.dec.to('rad')
+    event.monitoring.pointing.azimuth  = tel_pointing.az.to('rad')
+    event.monitoring.pointing.altitude = tel_pointing.alt.to('rad')
+    event.monitoring.pointing.ra  = wobble_coords.ra.to('rad')
+    event.monitoring.pointing.dec = wobble_coords.dec.to('rad')
     return event
 
 
@@ -827,8 +827,8 @@ def add_features(data):
 
     """
 
-    data['log_camera_frame_hillas_intensity'] = np.log10(data['camera_frame_hillas_intensity'])
-    data['camera_frame_hillas_wl'] = data['camera_frame_hillas_width']/data['camera_frame_hillas_length']
+    data['log_hillas_intensity'] = np.log10(data['hillas_intensity'])
+    data['hillas_wl'] = data['hillas_width']/data['hillas_length']
 
     return data
 
@@ -966,13 +966,13 @@ def add_miss(paramtable):
 
     """
 
-    # NOTE: Be careful here, camera_frame_hillas_psi is in units of degrees
+    # NOTE: Be careful here, hillas_psi is in units of degrees
     disp, miss = camera_to_shower_coordinates(
         paramtable['true_camera_x'],
         paramtable['true_camera_y'],
-        paramtable['camera_frame_hillas_x'],
-        paramtable['camera_frame_hillas_y'],
-        paramtable['camera_frame_hillas_psi'].value * u.deg
+        paramtable['hillas_fov_lon'],
+        paramtable['hillas_fov_lat'],
+        paramtable['hillas_psi'].value * u.deg
         )
     paramtable['miss'] = miss
     return paramtable
@@ -1190,19 +1190,18 @@ def get_event_pos_in_camera(data, horizon_frame, true_pos=True):
             alt=clip_alt(data['reco_alt']), az=data['reco_az'], frame=horizon_frame
         )
 
-    # NOTE: This should be checked. There is also effective_focal_length. Which one is better?
-    focal = data['equivalent_focal_length']
+    # field of view coordinates (TelescopeFrame, deg), as the image parameters
+    telescope_frame = TelescopeFrame(telescope_pointing=array_pointing)
 
-    camera_frame = CameraFrame(focal_length=focal, telescope_pointing=array_pointing)
-
-    camera_pos = event_direction.transform_to(camera_frame)
-    return camera_pos.x, camera_pos.y
+    camera_pos = event_direction.transform_to(telescope_frame)
+    return camera_pos.fov_lon.to(u.deg), camera_pos.fov_lat.to(u.deg)
 
 
 def camera_to_altaz(pos_x, pos_y, focal, pointing_alt, pointing_az, location, times=None):
     """
-    Horizon coordinates of camera positions, for a telescope at ``location``
-    (``subarray.tel_earth_locations[tel_id]``)
+    Horizon coordinates of field of view positions (``TelescopeFrame`` fov_lon, fov_lat, angles),
+    for a telescope at ``location`` (``subarray.tel_earth_locations[tel_id]``). ``focal`` is not
+    used (the image parameters are in the TelescopeFrame since ctapipe 0.33).
     """
     # without times (simulations), an arbitrary time: it has no effect on the alt/az
     obstime = times if times is not None else SIMULATION_OBSTIME
@@ -1210,10 +1209,8 @@ def camera_to_altaz(pos_x, pos_y, focal, pointing_alt, pointing_az, location, ti
     pointing_direction = SkyCoord(
         alt=clip_alt(pointing_alt), az=pointing_az, frame=horizon_frame
     )
-    camera_frame = CameraFrame(
-        focal_length=focal, telescope_pointing=pointing_direction
-    )
-    camera_coord = SkyCoord(pos_x, pos_y, frame=camera_frame)
+    telescope_frame = TelescopeFrame(telescope_pointing=pointing_direction)
+    camera_coord = SkyCoord(fov_lon=pos_x, fov_lat=pos_y, frame=telescope_frame)
     horizon = camera_coord.transform_to(horizon_frame)
 
     return horizon
@@ -1390,11 +1387,11 @@ def add_disp_to_parameters(data):
 
     """
 
-    disp_parameters = disp(data['camera_frame_hillas_x'], # cog x
-                            data['camera_frame_hillas_y'], # cog y
+    disp_parameters = disp(data['hillas_fov_lon'], # cog x
+                            data['hillas_fov_lat'], # cog y
                             data['true_camera_x'],
                             data['true_camera_y'],
-                            data['camera_frame_hillas_psi'].to(u.rad))
+                            data['hillas_psi'].to(u.rad))
 
     return disp_parameters
 

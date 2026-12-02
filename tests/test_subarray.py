@@ -53,7 +53,7 @@ def test_ra_dec_unchanged():
 def test_camera_to_altaz(times):
     """the centre of the camera is the pointing direction"""
     location = SUBARRAY.tel_earth_locations[21]
-    altaz = camera_to_altaz(0 * u.m, 0 * u.m, 5.6 * u.m, 70 * u.deg, 180 * u.deg, location=location, times=times)
+    altaz = camera_to_altaz(0 * u.deg, 0 * u.deg, 5.6 * u.m, 70 * u.deg, 180 * u.deg, location=location, times=times)
     assert u.isclose(altaz.alt, 70 * u.deg, atol=1e-6 * u.deg)
     assert u.isclose(altaz.az, 180 * u.deg, atol=1e-6 * u.deg)
 

@@ -408,10 +408,10 @@ def main():
                                 plot_nsb_rate(ped_table, tt, model=nsb_model, ax=ax3, color=rate_colors[tel], label=None)
                             # CoGs - DL1 mono, survived cleaning
                             if tel == 'tel_021':
-                                h11, xedges, yedges = np.histogram2d(dl1['camera_frame_hillas_x'].dropna(), dl1['camera_frame_hillas_y'].dropna(), bins=100, range=[[-0.5, 0.5], [-0.5, 0.5]])
+                                h11, xedges, yedges = np.histogram2d(dl1['hillas_fov_lon'].dropna(), dl1['hillas_fov_lat'].dropna(), bins=100, range=[[-0.5, 0.5], [-0.5, 0.5]])
                                 h11_tot += h11
                             else:
-                                h22, xedges, yedges = np.histogram2d(dl1['camera_frame_hillas_x'].dropna(), dl1['camera_frame_hillas_y'].dropna(), bins=100, range=[[-0.5, 0.5], [-0.5, 0.5]])
+                                h22, xedges, yedges = np.histogram2d(dl1['hillas_fov_lon'].dropna(), dl1['hillas_fov_lat'].dropna(), bins=100, range=[[-0.5, 0.5], [-0.5, 0.5]])
                                 h22_tot += h22
                     # last bunch
                     dl1, ped_table = load_files(dl1_files[bunch_size*(i+1):], tel=tel, level='dl1')
@@ -429,12 +429,12 @@ def main():
                     X, Y = np.meshgrid(xedges, yedges)
                     if tel == 'tel_021':
                         if len(dl1) > 0:
-                            h11, xedges, yedges = np.histogram2d(dl1['camera_frame_hillas_x'].dropna(), dl1['camera_frame_hillas_y'].dropna(), bins=100, range=[[-0.5, 0.5], [-0.5, 0.5]])
+                            h11, xedges, yedges = np.histogram2d(dl1['hillas_fov_lon'].dropna(), dl1['hillas_fov_lat'].dropna(), bins=100, range=[[-0.5, 0.5], [-0.5, 0.5]])
                             h11_tot += h11
                         ax8[0].pcolormesh(X, Y, h11_tot)
                     else:
                         if len(dl1) > 0:
-                            h22, xedges, yedges = np.histogram2d(dl1['camera_frame_hillas_x'].dropna(), dl1['camera_frame_hillas_y'].dropna(), bins=100, range=[[-0.5, 0.5], [-0.5, 0.5]])
+                            h22, xedges, yedges = np.histogram2d(dl1['hillas_fov_lon'].dropna(), dl1['hillas_fov_lat'].dropna(), bins=100, range=[[-0.5, 0.5], [-0.5, 0.5]])
                             h22_tot += h22
                         ax8[1].pcolormesh(X, Y, h22_tot)
                 else:
@@ -447,8 +447,8 @@ def main():
                             h1 = np.histogram(dl1_stereo_1.local_time, bins=dl1_rate_bins)
                             h_tot += h1[0]
                             # CoG - DL1 stereo, survived cleaning
-                            h11, xedges, yedges = np.histogram2d(dl1_stereo_1['camera_frame_hillas_x'].dropna(), dl1_stereo_1['camera_frame_hillas_y'].dropna(), bins=100, range=[[-0.5, 0.5], [-0.5, 0.5]])
-                            h22, xedges, yedges = np.histogram2d(dl1_stereo_2['camera_frame_hillas_x'].dropna(), dl1_stereo_2['camera_frame_hillas_y'].dropna(), bins=100, range=[[-0.5, 0.5], [-0.5, 0.5]])
+                            h11, xedges, yedges = np.histogram2d(dl1_stereo_1['hillas_fov_lon'].dropna(), dl1_stereo_1['hillas_fov_lat'].dropna(), bins=100, range=[[-0.5, 0.5], [-0.5, 0.5]])
+                            h22, xedges, yedges = np.histogram2d(dl1_stereo_2['hillas_fov_lon'].dropna(), dl1_stereo_2['hillas_fov_lat'].dropna(), bins=100, range=[[-0.5, 0.5], [-0.5, 0.5]])
                             h11_tot += h11
                             h22_tot += h22
                             # trigger times (ns)
@@ -466,8 +466,8 @@ def main():
                     if (len(dl1_stereo_1) > 0) and (len(dl1_stereo_1) == len(dl1_stereo_2)):
                         h1 = np.histogram(dl1_stereo_1.local_time, bins=dl1_rate_bins)
                         h_tot += h1[0]
-                        h11, xedges, yedges = np.histogram2d(dl1_stereo_1['camera_frame_hillas_x'].dropna(), dl1_stereo_1['camera_frame_hillas_y'].dropna(), bins=100, range=[[-0.5, 0.5], [-0.5, 0.5]])
-                        h22, xedges, yedges = np.histogram2d(dl1_stereo_2['camera_frame_hillas_x'].dropna(), dl1_stereo_2['camera_frame_hillas_y'].dropna(), bins=100, range=[[-0.5, 0.5], [-0.5, 0.5]])
+                        h11, xedges, yedges = np.histogram2d(dl1_stereo_1['hillas_fov_lon'].dropna(), dl1_stereo_1['hillas_fov_lat'].dropna(), bins=100, range=[[-0.5, 0.5], [-0.5, 0.5]])
+                        h22, xedges, yedges = np.histogram2d(dl1_stereo_2['hillas_fov_lon'].dropna(), dl1_stereo_2['hillas_fov_lat'].dropna(), bins=100, range=[[-0.5, 0.5], [-0.5, 0.5]])
                         h11_tot += h11
                         h22_tot += h22
                         # trigger times (ns)
@@ -529,10 +529,10 @@ def main():
                     if len(dl2) > 0:
                         mask1 = dl2['gammaness'] > 0.7
                         if tel == 'tel_021':
-                            h11, xedges, yedges = np.histogram2d(dl2[mask1]['camera_frame_hillas_x'].dropna(), dl2[mask1]['camera_frame_hillas_y'].dropna(), bins=100, range=[[-0.5, 0.5], [-0.5, 0.5]])
+                            h11, xedges, yedges = np.histogram2d(dl2[mask1]['hillas_fov_lon'].dropna(), dl2[mask1]['hillas_fov_lat'].dropna(), bins=100, range=[[-0.5, 0.5], [-0.5, 0.5]])
                             h11_tot += h11
                         elif tel == 'tel_022':
-                            h22, xedges, yedges = np.histogram2d(dl2[mask1]['camera_frame_hillas_x'].dropna(), dl2[mask1]['camera_frame_hillas_y'].dropna(), bins=100, range=[[-0.5, 0.5], [-0.5, 0.5]])
+                            h22, xedges, yedges = np.histogram2d(dl2[mask1]['hillas_fov_lon'].dropna(), dl2[mask1]['hillas_fov_lat'].dropna(), bins=100, range=[[-0.5, 0.5], [-0.5, 0.5]])
                             h22_tot += h22
 
                 # last bunch
@@ -573,12 +573,12 @@ def main():
                     mask1 = dl2['gammaness'] > 0.7
                 if tel == 'tel_021':
                     if len(dl2) > 0:
-                        h11, xedges, yedges = np.histogram2d(dl2[mask1]['camera_frame_hillas_x'].dropna(), dl2[mask1]['camera_frame_hillas_y'].dropna(), bins=100, range=[[-0.5, 0.5], [-0.5, 0.5]])
+                        h11, xedges, yedges = np.histogram2d(dl2[mask1]['hillas_fov_lon'].dropna(), dl2[mask1]['hillas_fov_lat'].dropna(), bins=100, range=[[-0.5, 0.5], [-0.5, 0.5]])
                         h11_tot += h11
                     ax9[0].pcolormesh(X, Y, h11_tot)
                 elif tel == 'tel_022':
                     if len(dl2) > 0:
-                        h22, xedges, yedges = np.histogram2d(dl2[mask1]['camera_frame_hillas_x'].dropna(), dl2[mask1]['camera_frame_hillas_y'].dropna(), bins=100, range=[[-0.5, 0.5], [-0.5, 0.5]])
+                        h22, xedges, yedges = np.histogram2d(dl2[mask1]['hillas_fov_lon'].dropna(), dl2[mask1]['hillas_fov_lat'].dropna(), bins=100, range=[[-0.5, 0.5], [-0.5, 0.5]])
                         h22_tot += h22
                     ax9[1].pcolormesh(X, Y, h22_tot)
 

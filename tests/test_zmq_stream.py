@@ -73,7 +73,7 @@ def test_zmq_event_source(n_events):
 
 
         assert event.count == k
-        assert event.dl0.tel[tel_id].waveform.sum() == N_CHANNELS * N_PIXELS * 50
+        assert event.tel[tel_id].dl0.camera.waveform.sum() == N_CHANNELS * N_PIXELS * 50
         assert event.index.event_id == k
         k += 1
 
@@ -222,22 +222,22 @@ def test_r1_stream():
 
     # waveform decoded with the scale and offset of the data stream
     for event, stored in zip(events, [50, 90, 130], strict=True):
-        r1 = event.r1.tel[tel_id]
+        r1 = event.tel[tel_id].r1
         assert r1.waveform.shape == (N_CHANNELS, N_PIXELS, N_SAMPLES)
         assert r1.waveform.dtype == np.float32
         np.testing.assert_allclose(r1.waveform, stored / WAVEFORM_SCALE - WAVEFORM_OFFSET)
         # a container for each event
-        assert list(event.r1.tel) == [tel_id]
+        assert list(event.tel) == [tel_id]
 
     # trigger
     # the generic PEDESTAL events (2) are sky pedestal events, out of a dark run
-    assert [event.trigger.event_type for event in events] == [EventType.SUBARRAY, EventType.SKY_PEDESTAL, EventType.UNKNOWN]
-    assert [event.trigger.tel[tel_id].event_type for event in events] == [event.trigger.event_type for event in events]
+    assert [event.dl0.trigger.event_type for event in events] == [EventType.SUBARRAY, EventType.SKY_PEDESTAL, EventType.UNKNOWN]
+    assert [event.tel[tel_id].dl0.trigger.event_type for event in events] == [event.dl0.trigger.event_type for event in events]
     for event in events:
-        assert event.trigger.tels_with_trigger == [tel_id]
-        assert event.trigger.time == event.r1.tel[tel_id].event_time
-        assert event.trigger.tel[tel_id].time == event.trigger.time
-    assert events[0].trigger.time.unix_tai == pytest.approx(1769015263.383583536, abs=1e-6)
+        assert event.dl0.trigger.tels_with_trigger == [tel_id]
+        assert event.dl0.trigger.time == event.tel[tel_id].r1.event_time
+        assert event.tel[tel_id].dl0.trigger.time == event.dl0.trigger.time
+    assert events[0].dl0.trigger.time.unix_tai == pytest.approx(1769015263.383583536, abs=1e-6)
 
     # blocks of the data stream
     assert list(source.scheduling_blocks) == [SB_ID]
@@ -265,7 +265,7 @@ def test_r1_event_before_data_stream():
 
     (event,) = list(source)
     assert event.index.obs_id == LOCAL_RUN_ID
-    np.testing.assert_allclose(event.r1.tel[22].waveform, 50)
+    np.testing.assert_allclose(event.tel[22].r1.waveform, 50)
     assert source.scheduling_blocks == {}
     source.close()
 
@@ -290,9 +290,9 @@ def test_dl0_stream():
 
     (event,) = list(source)
     assert event.index.obs_id == OBS_ID
-    assert event.trigger.event_type == EventType.SUBARRAY
+    assert event.dl0.trigger.event_type == EventType.SUBARRAY
     # stored waveform of 1, pedestal of 0
-    np.testing.assert_allclose(event.dl0.tel[tel_id].waveform, 1 / WAVEFORM_SCALE - WAVEFORM_OFFSET)
+    np.testing.assert_allclose(event.tel[tel_id].dl0.camera.waveform, 1 / WAVEFORM_SCALE - WAVEFORM_OFFSET)
     assert source.scheduling_blocks[SB_ID].sb_type == SchedulingBlockType.CALIBRATION
     assert source.camera_config[tel_id].data_level == "DL0"
     assert source.camera_config[tel_id].sampling_frequency == 250
@@ -328,7 +328,7 @@ def test_process_r1_stream(tmp_path):
         producer.close(linger=0)
         context.term()
 
-    trigger = read_table(output, "/dl1/event/subarray/trigger")
+    trigger = read_table(output, "/dl0/event/subarray/trigger")
     assert len(trigger) == n_events
     assert set(trigger["obs_id"]) == {OBS_ID}
     parameters = read_table(output, f"/dl1/event/telescope/parameters/tel_{tel_id:03d}")
@@ -370,15 +370,15 @@ def assert_same_r0_events(stream_events, file_source):
     for stream_event in stream_events:
         file_event = next(file_events)
         assert stream_event.index.event_id == file_event.index.event_id
-        assert stream_event.trigger.time == file_event.trigger.time
-        assert stream_event.trigger.event_type == file_event.trigger.event_type
-        assert stream_event.trigger.tels_with_trigger == file_event.trigger.tels_with_trigger
+        assert stream_event.dl0.trigger.time == file_event.dl0.trigger.time
+        assert stream_event.dl0.trigger.event_type == file_event.dl0.trigger.event_type
+        assert stream_event.dl0.trigger.tels_with_trigger == file_event.dl0.trigger.tels_with_trigger
         np.testing.assert_array_equal(
-            stream_event.trigger.tel[ZFITS_TEL_ID].trigger_pixels, file_event.trigger.tel[ZFITS_TEL_ID].trigger_pixels,
+            stream_event.tel[ZFITS_TEL_ID].dl0.trigger.trigger_pixels, file_event.tel[ZFITS_TEL_ID].dl0.trigger.trigger_pixels,
         )
         for name in R0_FIELDS:
             np.testing.assert_array_equal(
-                getattr(stream_event.r0.tel[ZFITS_TEL_ID], name), getattr(file_event.r0.tel[ZFITS_TEL_ID], name),
+                getattr(stream_event.tel[ZFITS_TEL_ID].r0, name), getattr(file_event.tel[ZFITS_TEL_ID].r0, name),
             )
     assert next(file_events, None) is None
 
@@ -430,10 +430,10 @@ def test_camera_event_stream_of_dark_run():
     send(source, [*camera_event_messages(DARK_FILE, n_events=5), cta_message(END_OF_STREAM)], endpoint)
 
     events = list(source)
-    assert [event.trigger.event_type for event in events] == [EventType.DARK_PEDESTAL] * 5
+    assert [event.dl0.trigger.event_type for event in events] == [EventType.DARK_PEDESTAL] * 5
     # as for the file
     file_events = list(SST1MEventSource(DARK_FILE, max_events=5))
-    assert [event.trigger.event_type for event in file_events] == [EventType.DARK_PEDESTAL] * 5
+    assert [event.dl0.trigger.event_type for event in file_events] == [EventType.DARK_PEDESTAL] * 5
     source.close()
 
 
@@ -447,7 +447,7 @@ def test_camera_event_stream_swapped_modules():
     assert_same_r0_events(events, SST1MEventSource(ZFITS_FILE, max_events=5, swapped_modules=swapped_modules))
     # the waveforms are not those without swap
     unswapped = next(iter(SST1MEventSource(ZFITS_FILE, max_events=1)))
-    assert not np.array_equal(events[0].r0.tel[ZFITS_TEL_ID].waveform, unswapped.r0.tel[ZFITS_TEL_ID].waveform)
+    assert not np.array_equal(events[0].tel[ZFITS_TEL_ID].r0.waveform, unswapped.tel[ZFITS_TEL_ID].r0.waveform)
     source.close()
 
 
@@ -462,7 +462,7 @@ def test_camera_event_ids_without_swat():
 
     events = list(source)
     assert [event.index.event_id for event in events] == [
-        event.r0.tel[ZFITS_TEL_ID].camera_event_number for event in events
+        event.tel[ZFITS_TEL_ID].r0.camera_event_number for event in events
     ]
     assert events[0].index.event_id == 58134443
     # no data stream
@@ -499,9 +499,9 @@ def test_process_camera_event_stream(tmp_path):
     # 84 Cherenkov events (the 46 pedestal events are not written)
     assert len(stream_parameters) == 84
     np.testing.assert_array_equal(stream_parameters["event_id"], file_parameters["event_id"])
-    for column in ["camera_frame_hillas_intensity", "camera_frame_hillas_x", "camera_frame_hillas_width"]:
+    for column in ["hillas_intensity", "hillas_fov_lon", "hillas_width"]:
         np.testing.assert_array_equal(stream_parameters[column], file_parameters[column])
-    assert np.isfinite(stream_parameters["camera_frame_hillas_intensity"]).sum() > 0
+    assert np.isfinite(stream_parameters["hillas_intensity"]).sum() > 0
 
 
 # ---------------------------------------------------------------------------

@@ -300,7 +300,7 @@ class MonitoringTool(Tool):
                     level=dp.DataLevel.R0,
                     division=dp.DataDivision.MONITORING,
                     association=dp.DataAssociation.TELESCOPE,
-                    type=dp.DataType.CAMERA_CALIBRATION,
+                    type=dp.DataType.OBSERVATION,
                 ),
                 instance=dp.InstanceIdentifier(
                     obs_id=obs_ids[0] if len(obs_ids) == 1 else None,

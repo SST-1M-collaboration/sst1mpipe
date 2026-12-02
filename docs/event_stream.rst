@@ -46,7 +46,7 @@ One message per telescope event (topic ``tel<tel_id>``, e.g. ``tel21``) and one 
 
 The data levels are ``trigger``, ``r0``, ``r1``, ``dl0``, ``dl1``, ``dl2`` (of the telescope) and
 ``dl2_stereo``. Their fields have the names of the columns of the ctapipe ``DataWriter``
-(e.g. ``hillas_intensity``, ``camera_frame_hillas_intensity``, ``<algorithm>_tel_energy``,
+(e.g. ``hillas_intensity``, ``hillas_intensity``, ``<algorithm>_tel_energy``,
 ``<algorithm>_alt`` for stereo), with the quantities in the units of the ctapipe tables (deg, m,
 ns, TeV) and the times in unix seconds. The fields which are ``None`` (e.g. trigger traces not
 sent by the camera) are not in the messages.

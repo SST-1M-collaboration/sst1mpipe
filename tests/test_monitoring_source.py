@@ -9,7 +9,7 @@ import tables
 from astropy.coordinates import AltAz
 from ctapipe.io import HDF5EventSource, MonitoringSource, read_table
 from ctapipe.io.hdf5dataformat import DL1_PIXEL_STATISTICS_GROUP
-from ctapipe.io.monitoringtypes import MonitoringType
+from ctapipe.io.monitoringtypes import TelescopeMonitoringType
 
 from conftest import OBSERVATION_RUNS, monitoring_source_args, run_monitoring, run_process
 from sst1mpipe.io import R0_PIXEL_STATISTICS_GROUP, get_dl1_info, load_dl1_sst1m
@@ -52,10 +52,10 @@ def test_fill_monitoring_container(monitoring):
         monitoring_source = SST1MMonitoringSource(subarray=source.subarray, input_files=[monitoring])
         for event in source:
             # the event source gives the RA/Dec of the pointing only
-            assert np.isnan(event.monitoring.tel[TEL_ID].pointing.altitude)
-            altaz = pointing_altaz(source, event.trigger.time)
+            assert event.tel[TEL_ID].monitoring.pointing is None
+            altaz = pointing_altaz(source, event.dl0.trigger.time)
             monitoring_source.fill_monitoring_container(event)
-            monitoring = event.monitoring.tel[TEL_ID]
+            monitoring = event.tel[TEL_ID].monitoring
             statistics = monitoring.camera.pixel_statistics
 
             # statistics of the ADC samples, (n_channels, n_pixels): the outliers of all the chunks
@@ -84,10 +84,10 @@ def test_statistics_of_the_last_pedestal_events(monitoring):
         monitoring_source = SST1MMonitoringSource(subarray=source.subarray, input_files=[monitoring])
         for event in source:
             monitoring_source.fill_monitoring_container(event)
-            ended = np.flatnonzero(waveform["time_end"] <= event.trigger.time)
+            ended = np.flatnonzero(waveform["time_end"] <= event.dl0.trigger.time)
             chunk = ended[-1] if len(ended) else 0
             chunks_used.add(chunk)
-            np.testing.assert_array_equal(event.monitoring.tel[TEL_ID].camera.pixel_statistics.pedestal_waveform.std, std[chunk])
+            np.testing.assert_array_equal(event.tel[TEL_ID].monitoring.camera.pixel_statistics.pedestal_waveform.std, std[chunk])
     # all the chunks are used
     assert chunks_used == set(range(len(waveform)))
 
@@ -98,8 +98,8 @@ def test_no_statistics_out_of_the_chunks(monitoring):
     image = read_table(monitoring, f"{DL1_PIXEL_STATISTICS_GROUP}/sky_pedestal_image/tel_{TEL_ID:03d}")
 
     def statistics(time):
-        values = monitoring_source.get_values(
-            MonitoringType.PIXEL_STATISTICS, time=time, tel_id=TEL_ID, subtype="sky_pedestal_image",
+        values = monitoring_source.get_telescope_values(
+            TEL_ID, time, TelescopeMonitoringType.PIXEL_STATISTICS, subtype="sky_pedestal_image",
         )
         return statistics_container(values, channel=0)
 
@@ -118,7 +118,7 @@ def test_process_with_monitoring_source(monitoring, tmp_path):
 
     parameters = read_table(output, f"/dl1/event/telescope/parameters/tel_{TEL_ID:03d}")
     assert len(parameters) == N_EVENTS - N_PEDESTALS
-    intensity = parameters["camera_frame_hillas_intensity"]
+    intensity = parameters["hillas_intensity"]
     assert np.isfinite(intensity).sum() > 0
 
     info = get_dl1_info(output)
@@ -134,10 +134,10 @@ def test_process_with_monitoring_source(monitoring, tmp_path):
             np.testing.assert_array_equal(dl1.get_node(path).read(), source.get_node(path).read())
     # the pointing of the events is interpolated by ctapipe (HDF5EventSource) and by load_dl1_sst1m
     with SST1MEventSource(INPUT_FILE) as source:
-        times = {e.index.event_id: e.trigger.time for e in source}
+        times = {e.index.event_id: e.dl0.trigger.time for e in source}
         altaz = {event_id: pointing_altaz(source, time) for event_id, time in times.items()}
     with HDF5EventSource(output) as source:
-        interpolated = {e.index.event_id: e.monitoring.tel[TEL_ID].pointing for e in source}
+        interpolated = {e.index.event_id: e.tel[TEL_ID].monitoring.pointing for e in source}
     assert len(interpolated) == N_EVENTS - N_PEDESTALS
     for event_id, pointing in interpolated.items():
         assert u.isclose(pointing.altitude, altaz[event_id].alt, atol=0.01 * u.deg)
@@ -173,7 +173,7 @@ def test_events_without_monitoring(tmp_path):
         return in_chunks and pointing["time"][0] <= time <= pointing["time"][-1]
 
     with SST1MEventSource(INPUT_FILE) as source:
-        events = [(e.trigger.time, e.trigger.event_type) for e in source]
+        events = [(e.dl0.trigger.time, e.dl0.trigger.event_type) for e in source]
     n_without = sum(not has_monitoring(time) for time, event_type in events if event_type not in PEDESTAL_EVENT_TYPES)
     assert n_without > 0
 

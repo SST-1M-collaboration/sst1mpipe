@@ -46,11 +46,11 @@ def test_observation_parameters(observation_dl1):
     parameters = read_table(observation_dl1, f"/dl1/event/telescope/parameters/{TEL}")
     np.testing.assert_array_equal(data["event_id"], parameters["event_id"])
 
-    intensity = np.asarray(parameters["camera_frame_hillas_intensity"])
-    np.testing.assert_allclose(data["log_camera_frame_hillas_intensity"], np.log10(intensity))
+    intensity = np.asarray(parameters["hillas_intensity"])
+    np.testing.assert_allclose(data["log_hillas_intensity"], np.log10(intensity))
     np.testing.assert_allclose(
-        data["camera_frame_hillas_wl"],
-        np.asarray(parameters["camera_frame_hillas_width"]) / np.asarray(parameters["camera_frame_hillas_length"]),
+        data["hillas_wl"],
+        np.asarray(parameters["hillas_width"]) / np.asarray(parameters["hillas_length"]),
     )
     assert np.all(data["equivalent_focal_length"] == SubarrayDescription.from_hdf(observation_dl1).tel[TEL_ID].optics.equivalent_focal_length.to_value(u.m))
 
@@ -67,7 +67,7 @@ def test_observation_parameters(observation_dl1):
 
     # the parameters are also in the pandas table
     df = load_dl1_sst1m(str(observation_dl1), tel=TEL, table="pandas")
-    assert {"log_camera_frame_hillas_intensity", "local_time", "date", "meanQ"} <= set(df.columns)
+    assert {"log_hillas_intensity", "local_time", "date", "meanQ"} <= set(df.columns)
 
 
 def test_scaled_intensity(observation_dl1):
@@ -75,8 +75,8 @@ def test_scaled_intensity(observation_dl1):
     config = deepcopy(load_config(DATA_CONFIG_FILE, ismc=False))
     config["NsbCalibrator"]["intensity_correction"][TEL] = 2.0
     data = load_dl1_sst1m(str(observation_dl1), tel=TEL, config=config, scale_intensities=True)
-    intensity = np.asarray(read_table(observation_dl1, f"/dl1/event/telescope/parameters/{TEL}")["camera_frame_hillas_intensity"])
-    np.testing.assert_allclose(data["log_camera_frame_hillas_intensity"], np.log10(2 * intensity))
+    intensity = np.asarray(read_table(observation_dl1, f"/dl1/event/telescope/parameters/{TEL}")["hillas_intensity"])
+    np.testing.assert_allclose(data["log_hillas_intensity"], np.log10(2 * intensity))
 
 
 def test_simulation_parameters(simulation_dl1):
@@ -96,11 +96,11 @@ def test_simulation_parameters(simulation_dl1):
 
     # DISP (lstchain definition): vector from the center of gravity of the image to the true
     # position in the camera, its norm is its projection on the major axis
-    image = np.isfinite(np.asarray(data["camera_frame_hillas_intensity"]))
+    image = np.isfinite(np.asarray(data["hillas_intensity"]))
     assert image.sum() > 50
-    dx = np.asarray(data["true_camera_x"]) - np.asarray(data["camera_frame_hillas_x"])
-    dy = np.asarray(data["true_camera_y"]) - np.asarray(data["camera_frame_hillas_y"])
-    psi = np.deg2rad(np.asarray(data["camera_frame_hillas_psi"]))
+    dx = np.asarray(data["true_camera_x"]) - np.asarray(data["hillas_fov_lon"])
+    dy = np.asarray(data["true_camera_y"]) - np.asarray(data["hillas_fov_lat"])
+    psi = np.deg2rad(np.asarray(data["hillas_psi"]))
     np.testing.assert_allclose(np.asarray(data["disp_dx"])[image], dx[image])
     np.testing.assert_allclose(np.asarray(data["disp_norm"])[image], np.abs(dx * np.cos(psi) + dy * np.sin(psi))[image])
     assert set(np.asarray(data["disp_sign"])[image]) <= {-1, 1}

@@ -9,7 +9,7 @@ are found afterwards, from the trigger times or the array event ids of the event
 (`~sst1mpipe.scripts.sst1mpipe_stereo_tool.StereoTool`):
 
 1. `~StereoEventCombiner.match`: which events of the telescopes are coincident, from their
-   trigger tables (``/dl1/event/telescope/trigger`` of the DL1 files). Each child class implements
+   trigger tables (``/dl0/event/telescope/trigger`` of the DL1 files). Each child class implements
    a matching method (`~StereoEventCombiner.match_pair`):
 
    - `WhiteRabbitClosestCombiner`: closest White Rabbit trigger times (ns), within ``max_time_diff``

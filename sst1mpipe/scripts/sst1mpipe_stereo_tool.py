@@ -36,6 +36,7 @@ from collections import Counter
 
 import numpy as np
 from astropy.table import vstack
+from ctapipe.containers import SubarrayDL2Container
 from ctapipe.core import Tool, ToolConfigurationError
 from ctapipe.core.traits import Bool, ComponentName, List, Path, classes_with_traits, flag
 from ctapipe.instrument import SubarrayDescription
@@ -43,13 +44,13 @@ from ctapipe.io import DataWriter, HDF5EventSource, read_table
 from tqdm import tqdm
 
 from sst1mpipe.io import append_monitoring_tables
+from sst1mpipe.io.io import trigger_table_path
 from sst1mpipe.io.containers import to_sst1m_event
 from sst1mpipe.stereo import StereoEventCombiner
 from sst1mpipe.utils import get_trigger_time_ns, merge_subarrays
 
 __all__ = ["StereoTool", "CombinedRuns", "TelescopeEventReader", "read_telescope_triggers"]
 
-TELESCOPE_TRIGGER_TABLE = "/dl1/event/telescope/trigger"
 
 
 def read_telescope_triggers(files):
@@ -64,7 +65,7 @@ def read_telescope_triggers(files):
     Returns
     -------
     astropy.table.Table
-        Rows of the tables ``/dl1/event/telescope/trigger`` of the files, one after the other
+        Rows of the tables ``/dl0/event/telescope/trigger`` of the files, one after the other
         (columns ``obs_id``, ``event_id``, ``tel_id``, ``time``, ``event_type``,
         ``n_trigger_pixels``), with the columns:
 
@@ -74,7 +75,7 @@ def read_telescope_triggers(files):
     """
     triggers = []
     for file_index, path in enumerate(files):
-        table = read_table(path, TELESCOPE_TRIGGER_TABLE)
+        table = read_table(path, trigger_table_path(path, "telescope"))
         table["file_index"] = np.full(len(table), file_index)
         triggers.append(table)
     table = vstack(triggers, metadata_conflicts="silent")
@@ -113,6 +114,8 @@ class CombinedRuns:
         Empty (no simulations).
     atmosphere_density_profile : None
         No atmosphere profile (no simulations).
+    datalevels : tuple of ctapipe.io.DataLevel
+        Data levels of the sources.
     """
 
     def __init__(self, sources, subarray):
@@ -125,6 +128,7 @@ class CombinedRuns:
             for sb_id, block in source.scheduling_blocks.items():
                 self.scheduling_blocks.setdefault(sb_id, block)
         self.obs_ids = sorted(self.observation_blocks)
+        self.datalevels = tuple(dict.fromkeys(level for source in sources for level in source.datalevels))
         self.simulation_config = {}
         self.atmosphere_density_profile = None
 
@@ -167,7 +171,7 @@ class TelescopeEventReader:
 
         Returns
         -------
-        ctapipe.containers.ArrayEventContainer
+        ctapipe.containers.SubarrayEventContainer
             Event, which is then forgotten by the reader: an event is asked for once.
 
         Raises
@@ -411,6 +415,9 @@ class StereoTool(Tool):
             else:
                 event = to_sst1m_event(next(iter(telescope_events.values())))
             event.count = count
+            if self.writer.write_dl2 and event.dl2 is None:
+                # no stereo reconstruction here: an empty subarray DL2 (the telescope DL2 are kept)
+                event.dl2 = SubarrayDL2Container()
             self.writer(event)
 
     def finish(self):

@@ -227,7 +227,7 @@ def write_extra_parameters(
             merged_table['date'] = date
 
             # adding trigger time
-            trigger = read_table(file, path='dl1/event/subarray/trigger')
+            trigger = read_table(file, path=trigger_table_path(file, 'subarray'))
 
             # this is in seconds with numerical precision not enough for real stereo
             # Interestingly, this is most likely in UTC, i.e. local_time value stored in DL1 files
@@ -250,7 +250,7 @@ def write_extra_parameters(
 def read_trigger_time(input_file, tel):
     """
     Reads the trigger times of the telescope from the DL1 file
-    (/dl1/event/telescope/trigger), i.e. the White Rabbit timestamps
+    (/dl0/event/telescope/trigger, /dl1/event/telescope/trigger in the files of ctapipe < 0.33), i.e. the White Rabbit timestamps
     of the SST-1M data, stored with ns precision by ctapipe.
 
     Parameters
@@ -267,7 +267,7 @@ def read_trigger_time(input_file, tel):
 
     """
 
-    trigger = read_table(input_file, '/dl1/event/telescope/trigger')
+    trigger = read_table(input_file, trigger_table_path(input_file, 'telescope'))
     trigger = trigger[trigger['tel_id'] == get_tel_id(tel)]
     return Table({
         'obs_id': trigger['obs_id'],
@@ -310,7 +310,7 @@ def add_dl1_extra_parameters(events, input_file, tel):
     DL1 file, when they are not already in the table (DL1 files of the former sst1mpipe_r0_dl1,
     which wrote them in the file):
 
-    - ``log_camera_frame_hillas_intensity`` and ``camera_frame_hillas_wl``, always computed
+    - ``log_hillas_intensity`` and ``hillas_wl``, always computed
       (from the intensity scaled by load_dl1_sst1m)
     - ``equivalent_focal_length`` (m), from the subarray of the file
     - observed data: ``local_time`` (unix time of the trigger, s), ``date`` (date of the run:
@@ -426,7 +426,7 @@ def load_dl1_sst1m(
     if scale_intensities:
         I_corr = float(config["NsbCalibrator"]["intensity_correction"][tel])
         logging.info('Intensity correction of %f applied on %s data.', I_corr, tel)
-        events['camera_frame_hillas_intensity'] = events['camera_frame_hillas_intensity'] * I_corr
+        events['hillas_intensity'] = events['hillas_intensity'] * I_corr
 
     # trigger time with ns precision, for the matching of the stereo events
     trigger_time = read_trigger_time(input_file, tel)
@@ -669,6 +669,19 @@ def correct_shower_reuse(path):
     for obs_id, (old, new) in corrected.items():
         logging.warning("obs_id %d: shower_reuse %d of the run header corrected to %d (histogram)", obs_id, old, new)
     return corrected
+
+
+def trigger_table_path(input_file, level):
+    """
+    Path of the subarray or telescope (``level``) trigger table of an event file: under /dl0 since
+    ctapipe 0.33, under /dl1 in the older files
+    """
+    with tables.open_file(input_file) as h5file:
+        for data_level in ("dl0", "dl1"):
+            path = f"/{data_level}/event/{level}/trigger"
+            if path in h5file:
+                return path
+    raise OSError(f"No {level} trigger table in {input_file}")
 
 
 def attach_monitoring_file(monitoring_file, output_file):
@@ -946,16 +959,16 @@ def write_pl_table(
 
         if key in [
             'reco_disp_norm', 'reco_disp_sign', 'reco_disp_dx', 'reco_disp_dy',
-            'camera_frame_hillas_skewness', 'camera_frame_hillas_kurtosis',
-            'camera_frame_hillas_x', 'camera_frame_hillas_y', 'camera_frame_hillas_r', 'camera_frame_hillas_phi',
-            'camera_frame_hillas_length_uncertainty', 'camera_frame_hillas_width_uncertainty',
-            'camera_frame_hillas_psi', 'camera_frame_timing_intercept', 'camera_frame_timing_deviation', 'camera_frame_timing_slope',
+            'hillas_skewness', 'hillas_kurtosis',
+            'hillas_fov_lon', 'hillas_fov_lat', 'hillas_r', 'hillas_phi',
+            'hillas_length_uncertainty', 'hillas_width_uncertainty',
+            'hillas_psi', 'timing_intercept', 'timing_deviation', 'timing_slope',
             'leakage_pixels_width_1', 'leakage_pixels_width_2', 'leakage_intensity_width_1',
             'concentration_cog', 'concentration_core', 'concentration_pixel', 'morphology_n_pixels',
             'morphology_n_small_islands', 'morphology_n_medium_islands', 'morphology_n_large_islands',
             'intensity_max', 'intensity_min', 'intensity_mean', 'intensity_std', 'intensity_skewness', 'intensity_kurtosis',
             'peak_time_max', 'peak_time_min', 'peak_time_mean', 'peak_time_std', 'peak_time_skewness', 'peak_time_kurtosis',
-            'core_psi', 'log_camera_frame_hillas_intensity', 'camera_frame_hillas_wl'
+            'core_psi', 'log_hillas_intensity', 'hillas_wl'
         ]:
             logging.info('Removing key: %s.', key)
             del pl_table[key]
