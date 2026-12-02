@@ -6,13 +6,13 @@ import tables
 from astropy.coordinates import AltAz, SkyCoord
 from astropy.time import Time
 from ctapipe.calib import CameraCalibrator
-from ctapipe.containers import ArrayEventContainer, CameraCalibrationContainer, SchedulingBlockType
+from ctapipe.containers import SubarrayEventContainer, TelescopeDL0Container, CameraCalibrationContainer, SchedulingBlockType
 from ctapipe.core import run_tool
 from ctapipe.core.tool import ToolConfigurationError
 from ctapipe.instrument import SubarrayDescription
 from ctapipe.io import HDF5MonitoringSource, read_table
 from ctapipe.io.hdf5dataformat import DL0_TEL_POINTING_GROUP, DL1_CAMERA_COEFFICIENTS_GROUP, DL1_PIXEL_STATISTICS_GROUP
-from ctapipe.io.metadata import read_reference_metadata
+from ctapipe.io.metadata import read_ctao_metadata
 from traitlets.config import Config
 
 from conftest import DARK_FILE, OBSERVATION_RUNS, WAVEFORM_CHUNK_SHIFT, WAVEFORM_CHUNK_SIZE, run_monitoring
@@ -33,8 +33,8 @@ def read_pedestal_waveforms(path):
     """time, event id and ADC samples (n_events, n_pixels, n_samples) of the pedestal events of a zfits file"""
     with SST1MEventSource(path) as source:
         events = [
-            (event.trigger.time, event.index.event_id, np.array(event.r0.tel[TEL_ID].waveform[0], dtype=np.float64))
-            for event in source if event.r0.tel[TEL_ID].event_type == CameraEventType.INTERNAL
+            (event.dl0.trigger.time, event.index.event_id, np.array(event.tel[TEL_ID].r0.waveform[0], dtype=np.float64))
+            for event in source if event.tel[TEL_ID].r0.event_type == CameraEventType.INTERNAL
         ]
     times, event_ids, waveforms = zip(*events, strict=True)
     return Time(times), np.array(event_ids), np.array(waveforms)
@@ -144,19 +144,19 @@ def test_image_statistics_calibrated_as_by_the_processing(monitoring_file):
         monitoring_source = SST1MMonitoringSource(subarray=source.subarray, input_files=[monitoring_file])
         r0_r1_calibrator, camera_calibrator, saturation_corrector = calibrators(DATA_CONFIG_FILE, source.subarray)
         for event in source:
-            if event.trigger.event_type not in PEDESTAL_EVENT_TYPES:
+            if event.dl0.trigger.event_type not in PEDESTAL_EVENT_TYPES:
                 continue
             for name in ("process", "uncorrected"):
                 # without the coefficients of the monitoring: no voltage drop correction nor dead pixels
                 monitoring_source.fill_monitoring_container(event)
                 if name == "uncorrected":
-                    event.monitoring.tel[TEL_ID].camera.coefficients = CameraCalibrationContainer()
+                    event.tel[TEL_ID].monitoring.camera.coefficients = CameraCalibrationContainer()
                 else:
-                    voltage_drops.append(np.median(1 / event.monitoring.tel[TEL_ID].camera.coefficients.factor))
+                    voltage_drops.append(np.median(1 / event.tel[TEL_ID].monitoring.camera.coefficients.factor))
                 r0_r1_calibrator(event)
                 camera_calibrator(event)
                 saturation_corrector(event)
-                images[name].append(np.array(event.dl1.tel[TEL_ID].image, dtype=np.float32))
+                images[name].append(np.array(event.tel[TEL_ID].dl1.image, dtype=np.float32))
     process, uncorrected = (np.array(images[name]) for name in ("process", "uncorrected"))
     assert len(process) == N_PEDESTALS
 
@@ -197,7 +197,7 @@ def test_pointing_table(monitoring_file):
     """pointing of the telescope from its first to its last event"""
     table = read_table(monitoring_file, f"{DL0_TEL_POINTING_GROUP}/tel_{TEL_ID:03d}")
     with SST1MEventSource(OBSERVATION_FILE) as source:
-        times = Time([event.trigger.time for event in source])
+        times = Time([event.dl0.trigger.time for event in source])
         pointing, subarray = source.pointing, source.subarray
 
     assert table["time"][0] == times[0] and table["time"][-1] == times[-1]
@@ -214,21 +214,25 @@ def test_read_by_ctapipe_monitoring_source(monitoring_file):
     """the monitoring file is read by the ctapipe HDF5MonitoringSource"""
     source = HDF5MonitoringSource(input_files=[monitoring_file])
     assert source.subarray.tel_ids.tolist() == [TEL_ID]
-    assert {t.name for t in source.monitoring_types} == {"CAMERA_COEFFICIENTS", "PIXEL_STATISTICS", "TELESCOPE_POINTINGS"}
+    assert {t.name for t, _ in source.available_telescope_data[TEL_ID]} == {
+        "CAMERA_COEFFICIENTS", "PIXEL_STATISTICS", "TELESCOPE_POINTINGS",
+    }
 
     times, _, _ = read_pedestal_waveforms(OBSERVATION_FILE)
-    event = ArrayEventContainer()
-    event.trigger.time = times[5]
+    event = SubarrayEventContainer()
+    event.tel[TEL_ID].dl0 = TelescopeDL0Container()
+    event.tel[TEL_ID].dl0.trigger.time = times[5]
     source.fill_monitoring_container(event)
-    monitoring = event.monitoring.tel[TEL_ID]
+    monitoring = event.tel[TEL_ID].monitoring
     image = read_table(monitoring_file, f"{DL1_PIXEL_STATISTICS_GROUP}/sky_pedestal_image/tel_{TEL_ID:03d}")
     np.testing.assert_array_equal(monitoring.camera.pixel_statistics.pedestal_image.std, image["std"][0])
     assert 70 * u.deg < monitoring.pointing.altitude < 80 * u.deg
 
     # camera calibration coefficients: ctapipe takes the last chunk ended before the time, as sst1mpipe
     coefficients = read_table(monitoring_file, f"{DL1_CAMERA_COEFFICIENTS_GROUP}/tel_{TEL_ID:03d}")
-    event.trigger.time = times[-1]
+    event.tel[TEL_ID].dl0.trigger.time = times[-1]
     source.fill_monitoring_container(event)
+    monitoring = event.tel[TEL_ID].monitoring
     np.testing.assert_array_equal(monitoring.camera.coefficients.factor, coefficients["factor"][-1])
 
 
@@ -238,7 +242,9 @@ def test_configuration_and_metadata(monitoring_file):
     assert scheduling_block["sb_type"][0] == SchedulingBlockType.OBSERVATION.value
     observation_block = read_table(monitoring_file, "/configuration/observation/observation_block")
     assert observation_block["target"][0] == "MRK421"
-    assert read_reference_metadata(monitoring_file).activity.name == "sst1mpipe-monitoring"
+    product = read_ctao_metadata(monitoring_file)
+    assert product.data.division.name == "MONITORING"
+    assert product.instance.obs_id == read_table(monitoring_file, "/configuration/observation/observation_block")["obs_id"][0]
 
 
 def test_dark_run(tmp_path):
@@ -257,7 +263,7 @@ def test_dark_run(tmp_path):
     assert len(waveform) == 126 and len(image) == 1
     assert np.all(waveform["n_events"] == 100)
     with SST1MEventSource(DARK_FILE) as source:
-        event_ids = np.array([e.index.event_id for e in source if e.r0.tel[TEL_ID].event_type == CameraEventType.INTERNAL])
+        event_ids = np.array([e.index.event_id for e in source if e.tel[TEL_ID].r0.event_type == CameraEventType.INTERNAL])
     starts = list(range(126))
     np.testing.assert_array_equal(waveform["event_id_start"], event_ids[starts])
     np.testing.assert_array_equal(waveform["event_id_end"], event_ids[np.array(starts) + 99])

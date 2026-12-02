@@ -9,7 +9,7 @@ are found afterwards, from the trigger times or the array event ids of the event
 (`~sst1mpipe.scripts.sst1mpipe_stereo_tool.StereoTool`):
 
 1. `~StereoEventCombiner.match`: which events of the telescopes are coincident, from their
-   trigger tables (``/dl1/event/telescope/trigger`` of the DL1 files). Each child class implements
+   trigger tables (``/dl0/event/telescope/trigger`` of the DL1 files). Each child class implements
    a matching method (`~StereoEventCombiner.match_pair`):
 
    - `WhiteRabbitClosestCombiner`: closest White Rabbit trigger times (ns), within ``max_time_diff``
@@ -48,7 +48,7 @@ from abc import abstractmethod
 
 import astropy.units as u
 import numpy as np
-from ctapipe.containers import EventType
+from ctapipe.containers import EventType, SubarrayDL0Container, TelescopeDL0Container
 from ctapipe.core import Component
 from ctapipe.core.traits import AstroQuantity, Int
 
@@ -261,7 +261,7 @@ class StereoEventCombiner(Component):
 
         Parameters
         ----------
-        events : dict[int, ctapipe.containers.ArrayEventContainer]
+        events : dict[int, ctapipe.containers.SubarrayEventContainer]
             Coincident events by telescope id: one event per telescope (mono events, e.g. read
             from the DL1 file of the telescope by the HDF5EventSource), with the event of the
             reference telescope.
@@ -306,127 +306,140 @@ class StereoEventCombiner(Component):
         ----------
         stereo : SST1MArrayEventContainer
             Stereo event, filled in place.
-        events : dict[int, ctapipe.containers.ArrayEventContainer]
+        events : dict[int, ctapipe.containers.SubarrayEventContainer]
             Coincident events by telescope id, with the event of the reference telescope.
         """
         reference = events[self.reference_tel_id].index
         stereo.index.obs_id = reference.obs_id
         stereo.index.event_id = reference.event_id
+        for tel_id, event in events.items():
+            if tel_id in event.tel:
+                stereo.tel[tel_id].index = event.tel[tel_id].index
 
     def combine_trigger(self, stereo, events):
         """
-        Trigger of the stereo event (``stereo.trigger``).
+        Trigger of the stereo event (``stereo.dl0.trigger``).
 
         - ``tels_with_trigger``: the telescopes of the events, sorted
         - ``time``: the earliest trigger time of the events
         - ``event_type``: SUBARRAY
-        - ``tel[tel_id]``: the trigger of each telescope (time, event type, trigger pixels), from its event
+        - ``stereo.tel[tel_id].dl0.trigger``: the trigger of each telescope (time, event type, trigger pixels), from its event
 
         Parameters
         ----------
         stereo : SST1MArrayEventContainer
             Stereo event, filled in place.
-        events : dict[int, ctapipe.containers.ArrayEventContainer]
+        events : dict[int, ctapipe.containers.SubarrayEventContainer]
             Coincident events by telescope id.
         """
-        stereo.trigger.tels_with_trigger = np.array(sorted(events), dtype=np.int16)
-        stereo.trigger.time = min(event.trigger.time for event in events.values())
-        stereo.trigger.event_type = EventType.SUBARRAY
+        stereo.dl0 = SubarrayDL0Container()
+        stereo.dl0.trigger.tels_with_trigger = np.array(sorted(events), dtype=np.int16)
+        stereo.dl0.trigger.tels_with_data = np.array(sorted(events), dtype=np.int16)
+        stereo.dl0.trigger.time = min(event.dl0.trigger.time for event in events.values())
+        stereo.dl0.trigger.event_type = EventType.SUBARRAY
         for tel_id, event in events.items():
-            stereo.trigger.tel[tel_id] = event.trigger.tel[tel_id]
+            stereo.tel[tel_id].dl0 = TelescopeDL0Container(trigger=event.tel[tel_id].dl0.trigger)
 
     @staticmethod
-    def _combine_telescope_map(stereo_level, events, level):
-        """Telescope data of each event (``<level>.tel[tel_id]``) in the same level of the stereo event"""
+    def _combine_telescope_map(stereo, events, level):
+        """Telescope data of each event (``event.tel[tel_id].<level>``) in the same level of the stereo event"""
         for tel_id, event in events.items():
-            telescopes = event[level].tel
-            if tel_id in telescopes:
-                stereo_level.tel[tel_id] = telescopes[tel_id]
+            tel_event = event.tel.get(tel_id)
+            value = None if tel_event is None else getattr(tel_event, level)
+            if value is None:
+                continue
+            if level == "dl0":
+                # the trigger is filled by combine_trigger
+                if stereo.tel[tel_id].dl0 is None:
+                    stereo.tel[tel_id].dl0 = TelescopeDL0Container()
+                stereo.tel[tel_id].dl0.camera = value.camera
+            else:
+                setattr(stereo.tel[tel_id], level, value)
 
     def combine_r0(self, stereo, events):
         """
-        R0 of each telescope (``stereo.r0.tel[tel_id]``), from its event if it has R0 data.
+        R0 of each telescope (``stereo.tel[tel_id].r0``), from its event if it has R0 data.
 
         Parameters
         ----------
         stereo : SST1MArrayEventContainer
             Stereo event, filled in place.
-        events : dict[int, ctapipe.containers.ArrayEventContainer]
+        events : dict[int, ctapipe.containers.SubarrayEventContainer]
             Coincident events by telescope id.
         """
-        self._combine_telescope_map(stereo.r0, events, "r0")
+        self._combine_telescope_map(stereo, events, "r0")
 
     def combine_r1(self, stereo, events):
         """
-        R1 of each telescope (``stereo.r1.tel[tel_id]``), from its event if it has R1 data.
+        R1 of each telescope (``stereo.tel[tel_id].r1``), from its event if it has R1 data.
 
         Parameters
         ----------
         stereo : SST1MArrayEventContainer
             Stereo event, filled in place.
-        events : dict[int, ctapipe.containers.ArrayEventContainer]
+        events : dict[int, ctapipe.containers.SubarrayEventContainer]
             Coincident events by telescope id.
         """
-        self._combine_telescope_map(stereo.r1, events, "r1")
+        self._combine_telescope_map(stereo, events, "r1")
 
     def combine_dl0(self, stereo, events):
         """
-        DL0 of each telescope (``stereo.dl0.tel[tel_id]``), from its event if it has DL0 data.
+        DL0 of each telescope (``stereo.tel[tel_id].dl0.camera``), from its event if it has DL0 data.
 
         Parameters
         ----------
         stereo : SST1MArrayEventContainer
             Stereo event, filled in place.
-        events : dict[int, ctapipe.containers.ArrayEventContainer]
+        events : dict[int, ctapipe.containers.SubarrayEventContainer]
             Coincident events by telescope id.
         """
-        self._combine_telescope_map(stereo.dl0, events, "dl0")
+        self._combine_telescope_map(stereo, events, "dl0")
 
     def combine_dl1(self, stereo, events):
         """
-        DL1 of each telescope (``stereo.dl1.tel[tel_id]``: image, peak time, image mask, parameters), from its event.
+        DL1 of each telescope (``stereo.tel[tel_id].dl1``: image, peak time, image mask, parameters), from its event.
 
         Parameters
         ----------
         stereo : SST1MArrayEventContainer
             Stereo event, filled in place.
-        events : dict[int, ctapipe.containers.ArrayEventContainer]
+        events : dict[int, ctapipe.containers.SubarrayEventContainer]
             Coincident events by telescope id.
         """
-        self._combine_telescope_map(stereo.dl1, events, "dl1")
+        self._combine_telescope_map(stereo, events, "dl1")
 
     def combine_dl2(self, stereo, events):
         """
-        DL2 of each telescope (``stereo.dl2.tel[tel_id]``), from its event.
+        DL2 of each telescope (``stereo.tel[tel_id].dl2``), from its event.
 
-        The stereo DL2 (``stereo.dl2.stereo``) is not filled: the stereo reconstruction (e.g. the
+        The stereo DL2 (``stereo.dl2``) is not filled: the stereo reconstruction (e.g. the
         geometry of the shower with the ctapipe `~ctapipe.reco.ShowerProcessor`) is a later step.
 
         Parameters
         ----------
         stereo : SST1MArrayEventContainer
             Stereo event, filled in place.
-        events : dict[int, ctapipe.containers.ArrayEventContainer]
+        events : dict[int, ctapipe.containers.SubarrayEventContainer]
             Coincident events by telescope id.
         """
-        self._combine_telescope_map(stereo.dl2, events, "dl2")
+        self._combine_telescope_map(stereo, events, "dl2")
 
     def combine_muon(self, stereo, events):
         """
-        Muon parameters of each telescope (``stereo.muon.tel[tel_id]``), from its event.
+        Muon parameters of each telescope (``stereo.tel[tel_id].muon``), from its event.
 
         Parameters
         ----------
         stereo : SST1MArrayEventContainer
             Stereo event, filled in place.
-        events : dict[int, ctapipe.containers.ArrayEventContainer]
+        events : dict[int, ctapipe.containers.SubarrayEventContainer]
             Coincident events by telescope id.
         """
-        self._combine_telescope_map(stereo.muon, events, "muon")
+        self._combine_telescope_map(stereo, events, "muon")
 
     def combine_monitoring(self, stereo, events):
         """
-        Monitoring of each telescope (``stereo.monitoring.tel[tel_id]``: pointing, camera monitoring), from its event.
+        Monitoring of each telescope (``stereo.tel[tel_id].monitoring``: pointing, camera monitoring), from its event.
 
         The array pointing (``stereo.monitoring.pointing``) is not filled, see
         `combine_array_pointing`.
@@ -435,10 +448,10 @@ class StereoEventCombiner(Component):
         ----------
         stereo : SST1MArrayEventContainer
             Stereo event, filled in place.
-        events : dict[int, ctapipe.containers.ArrayEventContainer]
+        events : dict[int, ctapipe.containers.SubarrayEventContainer]
             Coincident events by telescope id.
         """
-        self._combine_telescope_map(stereo.monitoring, events, "monitoring")
+        self._combine_telescope_map(stereo, events, "monitoring")
 
     def combine_array_pointing(self, stereo, events):
         """
@@ -452,7 +465,7 @@ class StereoEventCombiner(Component):
         ----------
         stereo : SST1MArrayEventContainer
             Stereo event, filled in place.
-        events : dict[int, ctapipe.containers.ArrayEventContainer]
+        events : dict[int, ctapipe.containers.SubarrayEventContainer]
             Coincident events by telescope id.
 
         Raises
@@ -482,7 +495,7 @@ class StereoEventCombiner(Component):
         ----------
         stereo : SST1MArrayEventContainer
             Stereo event.
-        events : dict[int, ctapipe.containers.ArrayEventContainer]
+        events : dict[int, ctapipe.containers.SubarrayEventContainer]
             Coincident events by telescope id.
 
         Raises

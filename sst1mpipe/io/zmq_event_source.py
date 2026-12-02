@@ -11,7 +11,12 @@ import numpy as np
 import zmq
 from astropy.time import Time
 from ctapipe.containers import (
+    DL0CameraContainer,
     EventType,
+    SubarrayDL0Container,
+    TelescopeDL0Container,
+    TelescopeEventIndexContainer,
+    TelescopeR1Container,
     ObservationBlockContainer,
     SchedulingBlockContainer,
     SchedulingBlockType,
@@ -201,7 +206,7 @@ class ZMQEventSource(EventSource):
     >>> from ctapipe.io import EventSource
     >>> with EventSource("tcp://192.168.1.1:1986") as source:  # doctest: +SKIP
     ...     for event in source:
-    ...         print(event.index.event_id, event.trigger.event_type, event.trigger.tels_with_trigger)
+    ...         print(event.index.event_id, event.dl0.trigger.event_type, event.dl0.trigger.tels_with_trigger)
 
     See Also
     --------
@@ -455,11 +460,18 @@ class ZMQEventSource(EventSource):
     def _fill_index_and_trigger(self, event, tel_id, event_id, obs_id, camera):
         event.index.event_id = event_id
         event.index.obs_id = obs_id
-        event.trigger.event_type = camera.event_type
-        event.trigger.time = camera.event_time
-        event.trigger.tel[tel_id].time = camera.event_time
-        event.trigger.tel[tel_id].event_type = camera.event_type
-        event.trigger.tels_with_trigger = [tel_id]
+        tel_event = event.tel[tel_id]
+        tel_event.index = TelescopeEventIndexContainer(obs_id=obs_id, event_id=event_id, tel_id=tel_id)
+        if event.dl0 is None:
+            event.dl0 = SubarrayDL0Container()
+        if tel_event.dl0 is None:
+            tel_event.dl0 = TelescopeDL0Container()
+        event.dl0.trigger.event_type = camera.event_type
+        event.dl0.trigger.time = camera.event_time
+        event.tel[tel_id].dl0.trigger.time = camera.event_time
+        event.tel[tel_id].dl0.trigger.event_type = camera.event_type
+        event.dl0.trigger.tels_with_trigger = [tel_id]
+        event.dl0.trigger.tels_with_data = [tel_id]
 
     def _camera_event(self, payload):
         """R0 event of a DigiCam camera event (DataModel.CameraEvent)"""
@@ -468,7 +480,6 @@ class ZMQEventSource(EventSource):
         camera_event = make_namedtuple(message)
 
         event = SST1MArrayEventContainer()
-        event.r0.meta = dict(is_simulation=False)
         tel_id = fill_r0_event(event, camera_event, self._pixel_order, pedestal_type=self.pedestal_event_type)
 
         # the event ids of the stream are the SWAT array event ids if the first event has one
@@ -480,6 +491,8 @@ class ZMQEventSource(EventSource):
             )
         event.index.event_id = camera_event.arrayEvtNum if self._swat_event_ids else camera_event.eventNumber
         event.index.obs_id = self._obs_id(tel_id)
+        event.tel[tel_id].index.event_id = event.index.event_id
+        event.tel[tel_id].index.obs_id = event.index.obs_id
         return event
 
     def _r1_event(self, payload):
@@ -490,7 +503,7 @@ class ZMQEventSource(EventSource):
         data_stream = self._data_streams.get(tel_id)
 
         event = SST1MArrayEventContainer()
-        r1 = event.r1.tel[tel_id]
+        r1 = event.tel[tel_id].r1 = TelescopeR1Container()
         r1.event_type = stream_event_type(message.event_type, pedestal_type=self.pedestal_event_type)
         r1.event_time = ctao_high_res_to_time(message.event_time_s, message.event_time_qns)
         stored = any_array_to_numpy(message.waveform).reshape((n_channels, n_pixels, n_samples))
@@ -515,7 +528,8 @@ class ZMQEventSource(EventSource):
         data_stream = self._data_streams.get(tel_id)
 
         event = SST1MArrayEventContainer()
-        dl0 = event.dl0.tel[tel_id]
+        event.tel[tel_id].dl0 = TelescopeDL0Container()
+        dl0 = event.tel[tel_id].dl0.camera = DL0CameraContainer()
         dl0.event_type = stream_event_type(message.event_type, pedestal_type=self.pedestal_event_type)
         dl0.event_time = ctao_high_res_to_time(message.event_time_s, message.event_time_qns)
         stored = any_array_to_numpy(message.waveform).reshape((n_channels, n_pixels, n_samples))

@@ -196,19 +196,19 @@ class muon_finder:
 
         for ii,event in enumerate(data_stream):
             if self.ismc:
-                if self.sim_tel_id not in event.trigger.tels_with_trigger:
+                if self.sim_tel_id not in event.dl0.trigger.tels_with_trigger:
                     continue
-                r0data = event.r0.tel[self.sim_tel_id]
-                r1data = event.r1.tel[self.sim_tel_id]
+                r0data = event.tel[self.sim_tel_id].r0
+                r1data = event.tel[self.sim_tel_id].r1
                 Q_sum_ADC    = (r0data.waveform[0].T[self.w_start:self.w_end]).sum(axis=0)
                 Q_sum_window = (r1data.waveform[0].T[self.w_start:self.w_end]).sum(axis=0)
                 E_mu = event.simulation.shower.energy
             else:
 
 
-                tel = event.trigger.tels_with_trigger[0]
+                tel = event.dl0.trigger.tels_with_trigger[0]
                 if ii==0:
-                    start_date = event.r0.tel[tel].event_time.utc.to_datetime()
+                    start_date = event.tel[tel].r0.event_time.utc.to_datetime()
                     # datestr = "{}/{}/{} at {}h{}".format(start_date.day,
                     #                                      start_date.month,
                     #                                      start_date.year,
@@ -220,9 +220,9 @@ class muon_finder:
                     print("night : "+night_datestr)
                 # NOTE: the pixels of the wrongly connected modules are swapped by SST1MEventSource
                 # (swapped_modules of the config)
-                r0data = event.r0.tel[tel]
+                r0data = event.tel[tel].r0
 
-                if event.trigger.event_type in PEDESTAL_EVENT_TYPES:
+                if event.dl0.trigger.event_type in PEDESTAL_EVENT_TYPES:
                     mbs   = r0data.waveform[0].mean(axis=1)
                     bsstd = r0data.waveform[0].std(axis=1)
                     self.mbs.append(mbs[mbs>0].mean())
@@ -235,7 +235,7 @@ class muon_finder:
                 # std of the ADC samples of the pedestal events at the time of the event,
                 # NaN for the dead pixels; the events without monitoring data are skipped
                 monitoring_source.fill_monitoring_container(event)
-                pedestal_std = event.monitoring.tel[tel].camera.pixel_statistics.pedestal_waveform.std
+                pedestal_std = event.tel[tel].monitoring.camera.pixel_statistics.pedestal_waveform.std
                 if pedestal_std is None:
                     continue
                 VI = self.voltage_drop_model.charge_drop(self.tel, np.nanmean(pedestal_std)**2)

@@ -11,11 +11,11 @@ from astropy.time import Time
 from ctapipe.containers import (
     CameraCalibrationContainer,
     PixelStatus,
-    ArrayEventContainer,
-    R0CameraContainer,
-    R1CameraContainer,
-    SimulatedCameraContainer,
-    SimulatedEventContainer,
+    SubarrayEventContainer,
+    TelescopeR0Container,
+    TelescopeR1Container,
+    TelescopeSimulationContainer,
+    SubarraySimulationContainer,
 )
 from ctapipe.instrument import SubarrayDescription
 from traitlets.config import Config
@@ -54,7 +54,7 @@ def calibrator(**settings):
 
 def without_coefficients(event):
     """the event without camera calibration coefficients (no monitoring source)"""
-    event.monitoring.tel[TEL_ID].camera.coefficients = CameraCalibrationContainer()
+    event.tel[TEL_ID].monitoring.camera.coefficients = CameraCalibrationContainer()
     return event
 
 
@@ -82,21 +82,21 @@ def test_r0_r1_dl1_calibration():
     r1_dl1_calibrator = CameraCalibrator(subarray=source.subarray, config=CONFIG)
 
     for event in source:
-        r0_waveform = event.r0.tel[TEL_ID].waveform.copy()
+        r0_waveform = event.tel[TEL_ID].r0.waveform.copy()
 
         calibrator_r0_r1(event)
-        r1 = event.r1.tel[TEL_ID]
+        r1 = event.tel[TEL_ID].r1
 
         # ctapipe shape: (n_channels, n_pixels, n_samples)
         assert r1.waveform.shape == r0_waveform.shape == (1, n_pixels, r0_waveform.shape[-1])
-        bad_pixels = event.monitoring.tel[TEL_ID].camera.coefficients.outlier_mask[0]
+        bad_pixels = event.tel[TEL_ID].monitoring.camera.coefficients.outlier_mask[0]
         assert bad_pixels.any()
         assert calibrator_r0_r1.n_bad_pixels[TEL_ID] == bad_pixels.sum()
         # the raw data are not modified by the calibration
-        np.testing.assert_array_equal(event.r0.tel[TEL_ID].waveform, r0_waveform)
+        np.testing.assert_array_equal(event.tel[TEL_ID].r0.waveform, r0_waveform)
 
         r1_dl1_calibrator(event)
-        assert event.dl1.tel[TEL_ID].image.shape == (n_pixels, )
+        assert event.tel[TEL_ID].dl1.image.shape == (n_pixels, )
         # no saturated pixels in the dark run of the test file
         assert not ImageSaturationCorrector(subarray=source.subarray, config=CONFIG)(event)
 
@@ -104,11 +104,11 @@ def test_r0_r1_dl1_calibration():
 def test_telescope_without_r0_data_is_not_calibrated(event):
     """the R1 events of a ZMQ stream have no R0 waveforms: their R1 waveforms are kept"""
     stream_event = deepcopy(event)
-    stream_event.r0.tel.clear()
-    stream_event.r1.tel[TEL_ID] = R1CameraContainer(waveform=np.ones((1, 1296, 50), dtype=np.float32))
+    stream_event.tel[TEL_ID].r0 = None
+    stream_event.tel[TEL_ID].r1 = TelescopeR1Container(waveform=np.ones((1, 1296, 50), dtype=np.float32))
     calibrator()(stream_event)
 
-    np.testing.assert_array_equal(stream_event.r1.tel[TEL_ID].waveform, 1)
+    np.testing.assert_array_equal(stream_event.tel[TEL_ID].r1.waveform, 1)
 
 
 def test_pedestal_subtraction_and_dc_to_pe(event):
@@ -116,11 +116,11 @@ def test_pedestal_subtraction_and_dc_to_pe(event):
     calibrator_r0_r1 = calibrator(flag_bad_calibration_pixels=False)
     calibrator_r0_r1(without_coefficients(event))
 
-    r0 = event.r0.tel[TEL_ID]
+    r0 = event.tel[TEL_ID].r0
     dc_to_pe, _ = calibrator_r0_r1.calibration_parameters(TEL_ID)
     window = calibrator_r0_r1.window_transmittance(TEL_ID)
     expected = (r0.waveform[0] - r0.pedestal[:, np.newaxis]) / dc_to_pe[:, np.newaxis] / window[:, np.newaxis]
-    np.testing.assert_allclose(event.r1.tel[TEL_ID].waveform[0], expected)
+    np.testing.assert_allclose(event.tel[TEL_ID].r1.waveform[0], expected)
     assert calibrator_r0_r1.n_bad_pixels[TEL_ID] == 0
 
 
@@ -128,7 +128,7 @@ def test_no_voltage_drop_correction_without_coefficients(event):
     """without coefficients of the monitoring, the factor of the coefficients is not filled"""
     calibrator()(without_coefficients(event))
 
-    assert event.monitoring.tel[TEL_ID].camera.coefficients.factor is None
+    assert event.tel[TEL_ID].monitoring.camera.coefficients.factor is None
 
 
 @pytest.mark.parametrize("flag_bad_calibration", [False, True])
@@ -138,12 +138,12 @@ def test_bad_pixels(event, flag_bad_calibration):
     dead = np.zeros((1, 1296), dtype=bool)
     dead[0, dead_pixel] = True
     event = without_coefficients(event)
-    event.monitoring.tel[TEL_ID].camera.coefficients = CameraCalibrationContainer(outlier_mask=dead)
+    event.tel[TEL_ID].monitoring.camera.coefficients = CameraCalibrationContainer(outlier_mask=dead)
     calibrator_r0_r1 = calibrator(flag_bad_calibration_pixels=flag_bad_calibration)
     calibrator_r0_r1(event)
 
     _, mask_bad_calibration = calibrator_r0_r1.calibration_parameters(TEL_ID)
-    flagged = event.monitoring.tel[TEL_ID].camera.coefficients.outlier_mask[0]
+    flagged = event.tel[TEL_ID].monitoring.camera.coefficients.outlier_mask[0]
     assert mask_bad_calibration.any() and not mask_bad_calibration[dead_pixel]
     assert np.all(flagged[mask_bad_calibration] == flag_bad_calibration)
     assert flagged[dead_pixel]
@@ -299,10 +299,10 @@ def mc_subarray():
 
 
 def simulated_event(tel_ids=(1, 2)):
-    event = ArrayEventContainer()
-    event.simulation = SimulatedEventContainer()
+    event = SubarrayEventContainer()
+    event.simulation = SubarraySimulationContainer()
     for tel_id in tel_ids:
-        event.r1.tel[tel_id] = R1CameraContainer(waveform=np.ones((1, 1296, 50), dtype=np.float32))
+        event.tel[tel_id].r1 = TelescopeR1Container(waveform=np.ones((1, 1296, 50), dtype=np.float32))
     return event
 
 
@@ -317,11 +317,11 @@ def test_pde_drop_correction(mc_subarray):
     calibrator_r0_r1(event)
 
     # the charges are divided by the PDE drop: factor of the coefficients, the R1 waveforms are kept
-    np.testing.assert_allclose(event.monitoring.tel[1].camera.coefficients.factor, 2)
-    np.testing.assert_allclose(event.monitoring.tel[2].camera.coefficients.factor, 1.25)
-    np.testing.assert_array_equal(event.r1.tel[1].waveform, 1)
+    np.testing.assert_allclose(event.tel[1].monitoring.camera.coefficients.factor, 2)
+    np.testing.assert_allclose(event.tel[2].monitoring.camera.coefficients.factor, 1.25)
+    np.testing.assert_array_equal(event.tel[1].r1.waveform, 1)
     # the R0 data of the simulations are not used
-    assert len(event.r0.tel) == 0
+    assert all(tel_event.r0 is None for tel_event in event.tel.values())
 
 
 def test_pde_drop_correction_single_telescope(mc_subarray):
@@ -329,8 +329,8 @@ def test_pde_drop_correction_single_telescope(mc_subarray):
     event = simulated_event(tel_ids=[2])
     mc_calibrator(mc_subarray, pde_drop_factor=0.5)(event)
 
-    assert list(event.r1.tel) == [2]
-    np.testing.assert_allclose(event.monitoring.tel[2].camera.coefficients.factor, 2)
+    assert [tel_id for tel_id, tel_event in event.tel.items() if tel_event.r1 is not None] == [2]
+    np.testing.assert_allclose(event.tel[2].monitoring.camera.coefficients.factor, 2)
 
 
 @pytest.mark.parametrize("settings", [{}, {"pde_drop_factor": None}, {"pde_drop_factor": [["id", 1, 0.5]]}])
@@ -341,8 +341,8 @@ def test_no_pde_drop_correction(mc_subarray, settings):
     calibrator_r0_r1(event)
 
     assert calibrator_r0_r1.pde_drop(2) is None
-    assert event.monitoring.tel[2].camera.coefficients.factor is None
-    np.testing.assert_array_equal(event.r1.tel[2].waveform, 1)
+    assert event.tel[2].monitoring.camera.coefficients.factor is None
+    np.testing.assert_array_equal(event.tel[2].r1.waveform, 1)
 
 
 @pytest.mark.parametrize("nsb", ["low", "high"])
@@ -380,7 +380,7 @@ def test_pde_drop_correction_of_data(event):
 
     calibrator(pde_drop_factor=0.5)(without_coefficients(event))
 
-    np.testing.assert_allclose(event.monitoring.tel[TEL_ID].camera.coefficients.factor, 2)
+    np.testing.assert_allclose(event.tel[TEL_ID].monitoring.camera.coefficients.factor, 2)
 
 
 # bad pixels of the config
@@ -394,7 +394,7 @@ def test_static_bad_pixels_of_data(event):
     )
     calibrator_r0_r1(without_coefficients(event))
 
-    flagged = event.monitoring.tel[TEL_ID].camera.coefficients.outlier_mask[0]
+    flagged = event.tel[TEL_ID].monitoring.camera.coefficients.outlier_mask[0]
     assert np.flatnonzero(flagged).tolist() == BAD_PIXELS
     assert calibrator_r0_r1.n_bad_pixels[TEL_ID] == len(BAD_PIXELS)
 
@@ -402,10 +402,10 @@ def test_static_bad_pixels_of_data(event):
 def test_static_bad_pixels_added_to_the_other_bad_pixels(event):
 
     calibrator()(without_coefficients(event))
-    bad_calibration = event.monitoring.tel[TEL_ID].camera.coefficients.outlier_mask[0].copy()
+    bad_calibration = event.tel[TEL_ID].monitoring.camera.coefficients.outlier_mask[0].copy()
 
     calibrator(bad_pixels=[["id", TEL_ID, BAD_PIXELS]])(without_coefficients(event))
-    flagged = event.monitoring.tel[TEL_ID].camera.coefficients.outlier_mask[0]
+    flagged = event.tel[TEL_ID].monitoring.camera.coefficients.outlier_mask[0]
 
     assert bad_calibration.any()
     np.testing.assert_array_equal(np.flatnonzero(flagged), np.union1d(np.flatnonzero(bad_calibration), BAD_PIXELS))
@@ -415,20 +415,20 @@ def test_static_bad_pixels_of_simulations(mc_subarray):
 
     event = simulated_event()
     for tel_id in (1, 2):
-        event.simulation.tel[tel_id] = SimulatedCameraContainer(true_image=np.ones(1296, dtype=np.int32))
+        event.tel[tel_id].simulation = TelescopeSimulationContainer(true_image=np.ones(1296, dtype=np.int32))
     calibrator_r0_r1 = mc_calibrator(mc_subarray, bad_pixels=[["type", "*", []], ["id", 1, BAD_PIXELS]])
     calibrator_r0_r1(event)
 
-    flagged = event.monitoring.tel[1].camera.coefficients.outlier_mask[0]
+    flagged = event.tel[1].monitoring.camera.coefficients.outlier_mask[0]
     assert np.flatnonzero(flagged).tolist() == BAD_PIXELS
-    assert np.all(event.simulation.tel[1].true_image[BAD_PIXELS] == 0)
-    assert event.simulation.tel[1].true_image.sum() == 1296 - len(BAD_PIXELS)
+    assert np.all(event.tel[1].simulation.true_image[BAD_PIXELS] == 0)
+    assert event.tel[1].simulation.true_image.sum() == 1296 - len(BAD_PIXELS)
     # the R1 waveforms are kept, those of the bad pixels set to 0 (their charges are interpolated)
-    assert np.all(event.r1.tel[1].waveform[:, BAD_PIXELS] == 0)
-    assert event.r1.tel[1].waveform.sum() == (1296 - len(BAD_PIXELS)) * event.r1.tel[1].waveform.shape[-1]
+    assert np.all(event.tel[1].r1.waveform[:, BAD_PIXELS] == 0)
+    assert event.tel[1].r1.waveform.sum() == (1296 - len(BAD_PIXELS)) * event.tel[1].r1.waveform.shape[-1]
     # no bad pixels in tel 2
-    assert not event.monitoring.tel[2].camera.coefficients.outlier_mask.any()
-    assert event.simulation.tel[2].true_image.sum() == 1296
+    assert not event.tel[2].monitoring.camera.coefficients.outlier_mask.any()
+    assert event.tel[2].simulation.true_image.sum() == 1296
 
 
 # window transmittance correction
@@ -443,9 +443,9 @@ def test_window_transmittance_correction(event, window_file_of_ones):
 
     waveforms = {}
     for name, settings in [("default", {}), ("ones", {"window_transmittance_file": window_file_of_ones})]:
-        event.r1.tel.clear()
+        event.tel[TEL_ID].r1 = None
         calibrator(flag_bad_calibration_pixels=False, **settings)(without_coefficients(event))
-        waveforms[name] = event.r1.tel[TEL_ID].waveform.copy()
+        waveforms[name] = event.tel[TEL_ID].r1.waveform.copy()
 
     factors = np.loadtxt((WINDOW_DIR / DEFAULT_WINDOW_FILES[TEL_ID]), skiprows=1, usecols=1)
     assert len(factors) == 1296 and not np.allclose(factors, 1)
@@ -468,21 +468,21 @@ def test_window_transmittance_not_applied_to_simulations(mc_subarray):
     event = simulated_event(tel_ids=[1])
     mc_calibrator(mc_subarray)(event)
 
-    np.testing.assert_array_equal(event.r1.tel[1].waveform, 1)
+    np.testing.assert_array_equal(event.tel[1].r1.waveform, 1)
 
 
 # saturation correction
 def old_saturated_charge_correction(event):
     """saturated_charge_correction before the ImageSaturationCorrector, as reference"""
     saturated_threshold, width_level, width_threshold, integration_level = 3000, 2500, 5, 0.2
-    telescope = event.trigger.tels_with_trigger[0]
-    r0data = event.r0.tel[telescope]
+    telescope = event.dl0.trigger.tels_with_trigger[0]
+    r0data = event.tel[telescope].r0
     waveforms = (r0data.waveform[0].T - r0data.pedestal)
     mask_saturated = np.max(waveforms, axis=0) > saturated_threshold
     saturated = False
     if sum(mask_saturated) > 0:
-        image_new = event.dl1.tel[telescope].image
-        peaktime_new = event.dl1.tel[telescope].peak_time
+        image_new = event.tel[telescope].dl1.image
+        peaktime_new = event.tel[telescope].dl1.peak_time
         for k, w in enumerate(waveforms.T):
             if mask_saturated[k]:
                 mask_width = w > width_level
@@ -496,12 +496,12 @@ def old_saturated_charge_correction(event):
                 width = sum(mask_width)
                 peak_sample = width / 2 + np.arange(0, n_samples)[mask_width][0]
                 if width > width_threshold:
-                    image_new[k] = sum(event.r1.tel[telescope].waveform[0, k][integration_start:integration_stop + 1])
+                    image_new[k] = sum(event.tel[telescope].r1.waveform[0, k][integration_start:integration_stop + 1])
                     peaktime_new[k] = peak_sample * 4
                     saturated = True
         if saturated:
-            event.dl1.tel[telescope].image = image_new
-            event.dl1.tel[telescope].peak_time = peaktime_new
+            event.tel[telescope].dl1.image = image_new
+            event.tel[telescope].dl1.peak_time = peaktime_new
     return saturated
 
 
@@ -513,8 +513,8 @@ NARROW_PULSE = 700
 def add_saturated_pulses(event, **calibrator_settings):
     """Event of the test file with saturated pulses added to the ADC samples, calibrated up to DL1"""
     event = deepcopy(event)
-    waveform = event.r0.tel[TEL_ID].waveform
-    pedestal = event.r0.tel[TEL_ID].pedestal
+    waveform = event.tel[TEL_ID].r0.waveform
+    pedestal = event.tel[TEL_ID].r0.pedestal
     for pixel, (start, stop) in BROAD_PULSES.items():
         waveform[0, pixel, start - 2:start] = pedestal[pixel] + 1200
         waveform[0, pixel, start:stop] = pedestal[pixel] + 3600
@@ -532,14 +532,14 @@ def saturated_event(event):
 
 
 def flagged_saturated(event):
-    return np.flatnonzero(event.r1.tel[TEL_ID].pixel_status & PixelStatus.SATURATED).tolist()
+    return np.flatnonzero(event.tel[TEL_ID].r1.pixel_status & PixelStatus.SATURATED).tolist()
 
 
 def test_saturated_pixels_flagged_in_r1(saturated_event):
 
     # broad pulses, not the narrow one
     assert flagged_saturated(saturated_event) == sorted(BROAD_PULSES)
-    assert np.all(saturated_event.r1.tel[TEL_ID].pixel_status & PixelStatus.HIGH_GAIN_STORED)
+    assert np.all(saturated_event.tel[TEL_ID].r1.pixel_status & PixelStatus.HIGH_GAIN_STORED)
 
 
 def test_image_saturation_corrector_as_before(saturated_event):
@@ -548,13 +548,13 @@ def test_image_saturation_corrector_as_before(saturated_event):
     assert old_saturated_charge_correction(reference)
 
     corrector = ImageSaturationCorrector(subarray=get_subarray())
-    image_before = saturated_event.dl1.tel[TEL_ID].image.copy()
+    image_before = saturated_event.tel[TEL_ID].dl1.image.copy()
     corrector(saturated_event)
     assert corrector.n_saturated_events == {TEL_ID: 1}
 
-    dl1 = saturated_event.dl1.tel[TEL_ID]
-    np.testing.assert_array_equal(dl1.image, reference.dl1.tel[TEL_ID].image)
-    np.testing.assert_array_equal(dl1.peak_time, reference.dl1.tel[TEL_ID].peak_time)
+    dl1 = saturated_event.tel[TEL_ID].dl1
+    np.testing.assert_array_equal(dl1.image, reference.tel[TEL_ID].dl1.image)
+    np.testing.assert_array_equal(dl1.peak_time, reference.tel[TEL_ID].dl1.peak_time)
     assert set(np.flatnonzero(dl1.image != image_before)) <= set(BROAD_PULSES)
     assert corrector.n_saturated_events == {TEL_ID: 1}
 
@@ -565,19 +565,19 @@ def test_image_saturation_corrector_peak_time(saturated_event):
 
     # middle of the samples above the width level, 4 ns per sample
     for pixel, (start, stop) in BROAD_PULSES.items():
-        assert saturated_event.dl1.tel[TEL_ID].peak_time[pixel] == ((stop - start) / 2 + start) * 4
+        assert saturated_event.tel[TEL_ID].dl1.peak_time[pixel] == ((stop - start) / 2 + start) * 4
 
 
 def test_saturation_settings(event):
 
     # all the pulses are narrower than 20 samples: no pixel flagged, nothing corrected
     saturated_event = add_saturated_pulses(event, saturation_width_threshold=20)
-    image_before = saturated_event.dl1.tel[TEL_ID].image.copy()
+    image_before = saturated_event.tel[TEL_ID].dl1.image.copy()
     corrector = ImageSaturationCorrector(subarray=get_subarray())
 
     assert flagged_saturated(saturated_event) == []
     corrector(saturated_event)
-    np.testing.assert_array_equal(saturated_event.dl1.tel[TEL_ID].image, image_before)
+    np.testing.assert_array_equal(saturated_event.tel[TEL_ID].dl1.image, image_before)
     assert corrector.n_saturated_events == {}
 
 
@@ -602,16 +602,16 @@ def test_no_saturation_correction_of_simulations(mc_subarray, nsb):
 def test_calibrate_r0_false_keeps_r1(event):
     """without R0 calibration, the R1 waveforms of the event are kept, the PDE drop is in the factor"""
     observed = without_coefficients(deepcopy(event))
-    observed.r1.tel[TEL_ID] = R1CameraContainer(waveform=np.ones((1, 1296, 50), dtype=np.float32))
+    observed.tel[TEL_ID].r1 = TelescopeR1Container(waveform=np.ones((1, 1296, 50), dtype=np.float32))
     calibrator(calibrate_r0=False, pde_drop_factor=0.5)(observed)
-    np.testing.assert_array_equal(observed.r1.tel[TEL_ID].waveform, 1)
-    np.testing.assert_allclose(observed.monitoring.tel[TEL_ID].camera.coefficients.factor, 2)
+    np.testing.assert_array_equal(observed.tel[TEL_ID].r1.waveform, 1)
+    np.testing.assert_allclose(observed.tel[TEL_ID].monitoring.camera.coefficients.factor, 2)
 
 
 def test_calibrate_r0_of_simulation(mc_subarray):
     """the R0 waveforms of the simulations have no DigiCam pedestal: they cannot be calibrated"""
     event = simulated_event()
-    event.r0.tel[1] = R0CameraContainer(waveform=np.ones((1, 1296, 50)))
+    event.tel[1].r0 = TelescopeR0Container(waveform=np.ones((1, 1296, 50)))
     with pytest.raises(ValueError, match="calibrate_r0"):
         mc_calibrator(mc_subarray, calibrate_r0=True)(event)
 
@@ -619,12 +619,12 @@ def test_calibrate_r0_of_simulation(mc_subarray):
 @pytest.mark.parametrize("level", ["integration_level", "peak_time_level"])
 def test_saturation_correction_disabled(saturated_event, level):
     """a null level: the saturated pixels are not corrected"""
-    image_before = saturated_event.dl1.tel[TEL_ID].image.copy()
+    image_before = saturated_event.tel[TEL_ID].dl1.image.copy()
     corrector = ImageSaturationCorrector(
         subarray=get_subarray(), config=Config({"ImageSaturationCorrector": {level: None}})
     )
     corrector(saturated_event)
-    np.testing.assert_array_equal(saturated_event.dl1.tel[TEL_ID].image, image_before)
+    np.testing.assert_array_equal(saturated_event.tel[TEL_ID].dl1.image, image_before)
     assert corrector.n_saturated_events == {}
 
 
@@ -634,25 +634,25 @@ def test_saturation_correction_with_factor(saturated_event):
     ImageSaturationCorrector(subarray=get_subarray())(reference)
 
     factor = np.linspace(1.1, 1.3, 1296)[np.newaxis]
-    saturated_event.monitoring.tel[TEL_ID].camera.coefficients.factor = factor
+    saturated_event.tel[TEL_ID].monitoring.camera.coefficients.factor = factor
     ImageSaturationCorrector(subarray=get_subarray())(saturated_event)
 
     pixels = sorted(BROAD_PULSES)
     np.testing.assert_allclose(
-        saturated_event.dl1.tel[TEL_ID].image[pixels], reference.dl1.tel[TEL_ID].image[pixels] * factor[0, pixels], rtol=1e-6,
+        saturated_event.tel[TEL_ID].dl1.image[pixels], reference.tel[TEL_ID].dl1.image[pixels] * factor[0, pixels], rtol=1e-6,
     )
-    np.testing.assert_array_equal(saturated_event.dl1.tel[TEL_ID].peak_time, reference.dl1.tel[TEL_ID].peak_time)
+    np.testing.assert_array_equal(saturated_event.tel[TEL_ID].dl1.peak_time, reference.tel[TEL_ID].dl1.peak_time)
 
 
 def test_saturated_outliers_not_corrected(saturated_event):
     """the saturated pixels which are outliers keep the charge interpolated by the CameraCalibrator"""
     outlier = sorted(BROAD_PULSES)[0]
-    coefficients = saturated_event.monitoring.tel[TEL_ID].camera.coefficients
+    coefficients = saturated_event.tel[TEL_ID].monitoring.camera.coefficients
     coefficients.outlier_mask = coefficients.outlier_mask.copy()
     coefficients.outlier_mask[0, outlier] = True
-    image_before = saturated_event.dl1.tel[TEL_ID].image.copy()
+    image_before = saturated_event.tel[TEL_ID].dl1.image.copy()
     ImageSaturationCorrector(subarray=get_subarray())(saturated_event)
 
-    corrected = np.flatnonzero(saturated_event.dl1.tel[TEL_ID].image != image_before)
+    corrected = np.flatnonzero(saturated_event.tel[TEL_ID].dl1.image != image_before)
     assert outlier not in corrected
     assert set(corrected) <= set(BROAD_PULSES) - {outlier}

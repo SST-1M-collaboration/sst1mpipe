@@ -19,7 +19,7 @@ Both fill the R0 data of the DigiCam camera events in the same way: see the tuto
 
    with EventSource("SST1M2_20260120_1102.fits.fz", max_events=10) as source:
        for event in source:
-           print(event.index.event_id, event.trigger.event_type)
+           print(event.index.event_id, event.dl0.trigger.event_type)
 
 SST1MEventSource
 ----------------

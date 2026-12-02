@@ -162,10 +162,10 @@ in :ref:`sst1mpipe_monitoring`.
 As ``ctapipe-process --monitoring-source``, the monitoring source ``SST1MMonitoringSource`` fills the
 monitoring containers of each event with the monitoring data at its time, before its calibration:
 
-* the pointing of the telescope (``event.monitoring.tel[tel_id].pointing``), interpolated
+* the pointing of the telescope (``event.tel[tel_id].monitoring.pointing``), interpolated
 * the statistics of the ADC samples of the pedestal events
-  (``event.monitoring.tel[tel_id].camera.pixel_statistics.pedestal_waveform``)
-* the camera calibration coefficients (``event.monitoring.tel[tel_id].camera.coefficients``): the
+  (``event.tel[tel_id].monitoring.camera.pixel_statistics.pedestal_waveform``)
+* the camera calibration coefficients (``event.tel[tel_id].monitoring.camera.coefficients``): the
   ``factor`` of the voltage drop correction and the ``outlier_mask`` of the dead pixels (the outlier pixels
   of the monitoring), applied by the ctapipe ``CameraCalibrator``
 * the statistics of the images of the pedestal events (``pixel_statistics.pedestal_image``), used by the
@@ -326,7 +326,7 @@ Reading the outputs
         table = loader.read_telescope_events([21], dl1_parameters=True, pointing=True)
 
 ``load_dl1_sst1m`` adds the parameters of the analysis which are not computed by ctapipe
-(``add_dl1_extra_parameters``): ``log_camera_frame_hillas_intensity``, ``camera_frame_hillas_wl``,
+(``add_dl1_extra_parameters``): ``log_hillas_intensity``, ``hillas_wl``,
 ``equivalent_focal_length``; for the observed data ``local_time``, ``date`` and ``meanQ`` (mean charge
 of the pedestal images); for the simulations the true parameters of the showers, ``log_true_energy``,
 the DISP parameters, ``miss`` and ``true_tel_impact_distance``. They are not written in the DL1 files.

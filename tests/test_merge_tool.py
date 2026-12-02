@@ -1,7 +1,7 @@
 """Tests of sst1mpipe-merge (SST1MMergeTool)"""
 import numpy as np
 import pytest
-from ctapipe.containers import ArrayEventContainer, ObservationBlockContainer, SchedulingBlockContainer
+from ctapipe.containers import SubarrayDL0Container, SubarrayEventContainer, ObservationBlockContainer, SchedulingBlockContainer
 from ctapipe.core import Provenance, ToolConfigurationError, run_tool
 from ctapipe.instrument import SubarrayDescription
 from ctapipe.io import DataWriter, read_table
@@ -31,9 +31,10 @@ def _write(path, obs_id, n_events=3):
     Provenance().start_activity("test-write")
     with DataWriter(event_source=_Source(subarray, obs_id), output_path=path) as writer:
         for event_id in range(n_events):
-            event = ArrayEventContainer()
+            event = SubarrayEventContainer()
             event.index.obs_id = obs_id
             event.index.event_id = event_id
+            event.dl0 = SubarrayDL0Container()
             writer(event)
     Provenance().finish_activity()
 

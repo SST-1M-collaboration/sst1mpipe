@@ -61,15 +61,15 @@ def test_read_events():
     i = 0
     for event in source:
 
-        waveform = event.r0.tel[DARK_TEL_ID].waveform[0]
-        baseline = event.r0.tel[DARK_TEL_ID].pedestal
+        waveform = event.tel[DARK_TEL_ID].r0.waveform[0]
+        baseline = event.tel[DARK_TEL_ID].r0.pedestal
         assert waveform.sum() == DARK_SUM_WAVEFORM[i]
         assert event.index.event_id == DARK_FIRST_EVENT_ID + i
-        assert event.r0.tel[DARK_TEL_ID].camera_event_number == DARK_FIRST_CAMERA_EVENT_NUMBER + i
+        assert event.tel[DARK_TEL_ID].r0.camera_event_number == DARK_FIRST_CAMERA_EVENT_NUMBER + i
         assert baseline.sum() == DARK_SUM_PEDESTAL[i]
-        assert event.r0.tel[DARK_TEL_ID].gps_time is None
-        assert event.r0.tel[DARK_TEL_ID].event_time == DARK_EVENT_TIME[i]
-        assert event.r0.tel[DARK_TEL_ID].event_type == DARK_CAMERA_EVENT_TYPE[i]
+        assert event.tel[DARK_TEL_ID].r0.gps_time is None
+        assert event.tel[DARK_TEL_ID].r0.event_time == DARK_EVENT_TIME[i]
+        assert event.tel[DARK_TEL_ID].r0.event_type == DARK_CAMERA_EVENT_TYPE[i]
         i += 1
     assert i == MAX_ITERATIONS
 
@@ -135,13 +135,13 @@ def test_trigger_and_no_pointing_for_dark_run():
     assert source.pedestal_event_type == EventType.DARK_PEDESTAL
 
     for i, event in enumerate(source):
-        assert event.trigger.tels_with_trigger == [DARK_TEL_ID]
-        assert event.trigger.time == DARK_EVENT_TIME[i]
-        assert event.trigger.tel[DARK_TEL_ID].time == event.trigger.time
+        assert event.dl0.trigger.tels_with_trigger == [DARK_TEL_ID]
+        assert event.dl0.trigger.time == DARK_EVENT_TIME[i]
+        assert event.tel[DARK_TEL_ID].dl0.trigger.time == event.dl0.trigger.time
         # internal triggers of a dark run
-        assert event.trigger.event_type == EventType.DARK_PEDESTAL
-        assert event.trigger.tel[DARK_TEL_ID].event_type == EventType.DARK_PEDESTAL
-        assert np.isnan(event.monitoring.tel[DARK_TEL_ID].pointing.altitude)
+        assert event.dl0.trigger.event_type == EventType.DARK_PEDESTAL
+        assert event.tel[DARK_TEL_ID].dl0.trigger.event_type == EventType.DARK_PEDESTAL
+        assert event.tel[DARK_TEL_ID].monitoring.pointing is None
 
 
 @pytest.mark.parametrize("camera_event_type, pedestal_type, event_type", [
@@ -185,9 +185,9 @@ def test_pointing_given_by_user():
 
     # RA/Dec of the pointing of the events; their alt/az is given by the monitoring (sst1mpipe-monitoring)
     for event in source:
-        assert np.isnan(event.monitoring.tel[DARK_TEL_ID].pointing.altitude)
-        assert u.isclose(event.monitoring.pointing.array_ra, ra * u.deg)
-        assert u.isclose(event.monitoring.pointing.array_dec, dec * u.deg)
+        assert event.tel[DARK_TEL_ID].monitoring.pointing is None
+        assert u.isclose(event.monitoring.pointing.ra, ra * u.deg)
+        assert u.isclose(event.monitoring.pointing.dec, dec * u.deg)
 
 
 @pytest.mark.parametrize("target, expected", [
@@ -296,7 +296,7 @@ def test_swat_event_ids_used_as_event_id():
     for i, event in enumerate(source):
         # arrayEvtNum, not the camera event number
         assert event.index.event_id == DARK_FIRST_EVENT_ID + i
-        assert event.index.event_id != event.r0.tel[DARK_TEL_ID].camera_event_number
+        assert event.index.event_id != event.tel[DARK_TEL_ID].r0.camera_event_number
 
 
 @pytest.fixture
@@ -347,8 +347,8 @@ def test_only_r0_trigger_and_pointing_are_filled():
     n_pixels = source.subarray.tel[DARK_TEL_ID].camera.readout.n_pixels
 
     for event in source:
-        assert list(event.r0.tel.keys()) == [DARK_TEL_ID]
-        r0 = event.r0.tel[DARK_TEL_ID]
+        assert list(event.tel.keys()) == [DARK_TEL_ID]
+        r0 = event.tel[DARK_TEL_ID].r0
         assert isinstance(r0, SST1MR0CameraContainer)
         # one DigiCam channel
         assert r0.waveform.ndim == 3
@@ -357,19 +357,20 @@ def test_only_r0_trigger_and_pointing_are_filled():
         assert "digicam_baseline" not in r0.fields
         assert r0.trigger_input_traces.shape == (432, r0.waveform.shape[-1])
 
-        assert event.trigger.tels_with_trigger == [DARK_TEL_ID]
-        assert event.trigger.time is not None
+        assert event.dl0.trigger.tels_with_trigger == [DARK_TEL_ID]
+        assert event.dl0.trigger.time is not None
 
-        assert len(event.r1.tel) == 0
-        assert len(event.dl0.tel) == 0
-        assert len(event.dl1.tel) == 0
+        tel_event = event.tel[DARK_TEL_ID]
+        assert tel_event.r1 is None
+        assert tel_event.dl0.camera is None
+        assert tel_event.dl1 is None
         assert "sst1m" not in event.fields
 
 
 def read_r0(**kwargs):
     source = SST1MEventSource(input_url=DARK_FILE, max_events=3, **kwargs)
     return [
-        {key: getattr(event.r0.tel[DARK_TEL_ID], key).copy() for key in ("waveform", "pedestal", "pixel_flags")}
+        {key: getattr(event.tel[DARK_TEL_ID].r0, key).copy() for key in ("waveform", "pedestal", "pixel_flags")}
         for event in source
     ], source
 
@@ -450,7 +451,7 @@ def test_swap_modules_trigger_traces():
 
     # the trigger traces are moved with the pixels
     for event, event_ref in zip(swapped, not_swapped, strict=True):
-        r0, r0_ref = event.r0.tel[DARK_TEL_ID], event_ref.r0.tel[DARK_TEL_ID]
+        r0, r0_ref = event.tel[DARK_TEL_ID].r0, event_ref.tel[DARK_TEL_ID].r0
         for name in TRIGGER_TRACES:
             np.testing.assert_array_equal(getattr(r0, name), getattr(r0_ref, name)[order])
         assert not np.array_equal(r0.trigger_input_traces, r0_ref.trigger_input_traces)
@@ -514,14 +515,14 @@ def test_trigger_pixels(tel_id):
     """trigger pixels of the events of the test runs: patch7 events, and pedestal events without pixel"""
     source = SST1MEventSource(input_url=OBSERVATION_RUNS[tel_id]["path"], max_events=50)
     for event in source:
-        r0, trigger = event.r0.tel[tel_id], event.trigger.tel[tel_id]
+        r0, trigger = event.tel[tel_id].r0, event.tel[tel_id].dl0.trigger
         assert trigger.n_trigger_pixels == len(trigger.trigger_pixels)
         if CameraEventType.PATCH7 in r0.event_type:
             fired = np.flatnonzero(r0.trigger_output_patch7.any(axis=1))
             np.testing.assert_array_equal(np.sort(trigger.trigger_pixels), central_patch_pixels(*fired))
             assert trigger.n_trigger_pixels >= 3
         else:
-            assert event.trigger.event_type != EventType.SUBARRAY
+            assert event.dl0.trigger.event_type != EventType.SUBARRAY
             assert trigger.n_trigger_pixels == 0
 
 
@@ -531,14 +532,14 @@ def test_trigger_pixels_with_swapped_modules():
     path = OBSERVATION_RUNS[tel_id]["path"]
     swapped_modules = [{"tel_id": tel_id, "start": "2026-01-20T00:00:00", "stop": "2026-01-22T00:00:00", "modules": [8, 9]}]
     n_events = 60
-    reference = [event.trigger.tel[tel_id].trigger_pixels.copy() for event in SST1MEventSource(input_url=path, max_events=n_events)]
+    reference = [event.tel[tel_id].dl0.trigger.trigger_pixels.copy() for event in SST1MEventSource(input_url=path, max_events=n_events)]
     source = SST1MEventSource(input_url=path, max_events=n_events, swapped_modules=swapped_modules)
     n_moved = 0
     for event, pixels_ref in zip(source, reference, strict=True):
-        [(pixels_1, pixels_2)] = source.swapped_pixels(tel_id, event.trigger.time)
+        [(pixels_1, pixels_2)] = source.swapped_pixels(tel_id, event.dl0.trigger.time)
         new_position = np.arange(1296)
         new_position[pixels_1], new_position[pixels_2] = pixels_2, pixels_1
-        pixels = np.sort(event.trigger.tel[tel_id].trigger_pixels)
+        pixels = np.sort(event.tel[tel_id].dl0.trigger.trigger_pixels)
         np.testing.assert_array_equal(pixels, np.sort(new_position[pixels_ref]))
         n_moved += not np.array_equal(pixels, np.sort(pixels_ref))
     assert n_moved > 0
@@ -692,9 +693,9 @@ def test_observation_run(input_file, tel_id, caplog):
     assert source.pointing.separation(SkyCoord(ra=166.9948 * u.deg, dec=38.1053 * u.deg)) < 1 * u.arcsec
     n_events = 0
     for event in source:
-        assert u.isclose(event.monitoring.pointing.array_ra, 166.9948 * u.deg)
-        assert u.isclose(event.monitoring.pointing.array_dec, 38.1053 * u.deg)
-        assert np.isnan(event.monitoring.tel[tel_id].pointing.altitude)
+        assert u.isclose(event.monitoring.pointing.ra, 166.9948 * u.deg)
+        assert u.isclose(event.monitoring.pointing.dec, 38.1053 * u.deg)
+        assert event.tel[tel_id].monitoring.pointing is None
         n_events += 1
     assert n_events == 20
 
@@ -713,7 +714,7 @@ def test_no_trigger_sector_order():
 def test_pedestal_of_pixels_without_data():
     """the pixels without data (dead modules of tel 21: pixel_flags False, DigiCam flag EMPTY) have a baseline of 0, not negative"""
     event = next(iter(SST1MEventSource(input_url=TRANSITION_FILES[21], max_events=1)))
-    r0 = event.r0.tel[21]
+    r0 = event.tel[21].r0
     without_data = ~r0.pixel_flags
     assert without_data.sum() == 48
     assert np.all(r0.waveform[0][without_data] == 0)

@@ -34,7 +34,7 @@ def dl1_file(request, tmp_path_factory):
     return tel_id, output
 
 
-@pytest.mark.parametrize("table", ["/dl1/event/subarray/trigger", "/dl1/event/telescope/trigger"])
+@pytest.mark.parametrize("table", ["/dl0/event/subarray/trigger", "/dl0/event/telescope/trigger"])
 def test_white_rabbit_time_stored_in_dl1(dl1_file, table):
     """the stored time is exactly the White Rabbit time of the zfits file: seconds and ns"""
     tel_id, output = dl1_file
@@ -57,7 +57,7 @@ def test_white_rabbit_time_read_from_dl1(dl1_file):
     _, seconds, nanoseconds = read_zfits_times(FILES[tel_id], N_EVENTS)
     time_ns = seconds * S_TO_NS + nanoseconds
 
-    time = read_table(output, "/dl1/event/subarray/trigger")["time"]
+    time = read_table(output, "/dl0/event/subarray/trigger")["time"]
     assert time.scale == "tai"
 
     # astropy keeps the time as two floats: the conversion of a time difference to a single

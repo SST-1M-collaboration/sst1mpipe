@@ -127,7 +127,7 @@ def get_MC_dist_mono(tel_setup,
                                  obs_time=1*u.s,
                                  target_spectrum=DAMPE_P_He_SPECTRUM)
 
-    rates_mc,_ = np.histogram(dl2_mc_proton["camera_frame_hillas_intensity"],
+    rates_mc,_ = np.histogram(dl2_mc_proton["hillas_intensity"],
                                        weights=dl2_mc_proton["weight"],
                                        bins=Q_bins)
     diff_rates_mc = rates_mc/(Q_bins[1:]-Q_bins[:-1])/np.cos(zenith*u.deg)

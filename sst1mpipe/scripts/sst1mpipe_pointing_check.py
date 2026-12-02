@@ -163,13 +163,13 @@ def main():
     for i, event in enumerate(source):
         # NOTE: This needs to be changed in the future when event source hopefuly provides events with both telescope data
         if i == 0:
-            tel = event.trigger.tels_with_trigger[0]
+            tel = event.dl0.trigger.tels_with_trigger[0]
 
-        r0data = event.r0.tel[tel]
+        r0data = event.tel[tel].r0
 
-        if event.trigger.event_type in PEDESTAL_EVENT_TYPES:
+        if event.dl0.trigger.event_type in PEDESTAL_EVENT_TYPES:
             std_samples.append(np.std(r0data.waveform[0], axis=1))
-            time = event.r0.tel[tel].event_time / 10 ** 9
+            time = event.tel[tel].r0.event_time / 10 ** 9
             time_all.append(time)
 
     std_samples = np.array(std_samples)

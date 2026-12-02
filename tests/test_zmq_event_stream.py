@@ -8,15 +8,20 @@ import numpy as np
 import pytest
 from astropy.time import Time
 from ctapipe.containers import (
-    ArrayEventContainer,
-    CameraHillasParametersContainer,
-    DL1CameraContainer,
     EventType,
+    HillasParametersContainer,
     ImageParametersContainer,
     ParticleClassificationContainer,
     ReconstructedEnergyContainer,
     ReconstructedGeometryContainer,
+    SubarrayDL0Container,
+    SubarrayDL2Container,
+    SubarrayEventContainer,
+    TelescopeDL0Container,
+    TelescopeDL1Container,
+    TelescopeDL2Container,
     TelescopeImpactParameterContainer,
+    TelescopeR1Container,
 )
 
 from sst1mpipe.io.zmq_event_stream import (
@@ -31,22 +36,28 @@ from sst1mpipe.io.zmq_event_stream import (
 
 def make_event(event_id=7):
     """A processed event of two telescopes, with DL1, DL2 and a stereo DL2"""
-    event = ArrayEventContainer()
+    event = SubarrayEventContainer()
     event.index.obs_id, event.index.event_id = 1, event_id
-    event.trigger.time = Time(1768964778.5, format="unix")
-    event.trigger.event_type = EventType.SUBARRAY
+    event.dl0 = SubarrayDL0Container()
+    event.dl0.trigger.time = Time(1768964778.5, format="unix")
+    event.dl0.trigger.event_type = EventType.SUBARRAY
     for tel_id in (21, 22):
-        event.trigger.tel[tel_id].time = Time(1768964778.5, format="unix")
-        event.r1.tel[tel_id].waveform = np.arange(2 * 3 * 4, dtype=np.float32).reshape(2, 3, 4)
-        parameters = ImageParametersContainer(hillas=CameraHillasParametersContainer(
-            intensity=120.0, x=0.05 * u.m, y=-0.02 * u.m, length=0.03 * u.m, width=0.01 * u.m, psi=30 * u.deg))
-        event.dl1.tel[tel_id] = DL1CameraContainer(
+        event.tel[tel_id].dl0 = TelescopeDL0Container()
+        event.tel[tel_id].dl0.trigger.time = Time(1768964778.5, format="unix")
+        event.tel[tel_id].r1 = TelescopeR1Container(
+            waveform=np.arange(2 * 3 * 4, dtype=np.float32).reshape(2, 3, 4))
+        event.tel[tel_id].dl2 = TelescopeDL2Container()
+        parameters = ImageParametersContainer(hillas=HillasParametersContainer(
+            intensity=120.0, fov_lon=0.5 * u.deg, fov_lat=-0.2 * u.deg, length=0.3 * u.deg, width=0.1 * u.deg,
+            psi=30 * u.deg))
+        event.tel[tel_id].dl1 = TelescopeDL1Container(
             image=np.ones(1296, dtype=np.float32), peak_time=np.zeros(1296, dtype=np.float32),
             image_mask=np.zeros(1296, dtype=bool), is_valid=True, parameters=parameters)
-        event.dl2.tel[tel_id].energy["RF"] = ReconstructedEnergyContainer(energy=2 * u.TeV, is_valid=True)
-        event.dl2.tel[tel_id].particle_type["Classifier"] = ParticleClassificationContainer(prediction=0.7)
-        event.dl2.tel[tel_id].impact["Hillas"] = TelescopeImpactParameterContainer(distance=120 * u.m)
-    event.dl2.stereo.geometry["Hillas"] = ReconstructedGeometryContainer(
+        event.tel[tel_id].dl2.energy["RF"] = ReconstructedEnergyContainer(energy=2 * u.TeV, is_valid=True)
+        event.tel[tel_id].dl2.particle_type["Classifier"] = ParticleClassificationContainer(prediction=0.7)
+        event.tel[tel_id].dl2.impact["Hillas"] = TelescopeImpactParameterContainer(distance=120 * u.m)
+    event.dl2 = SubarrayDL2Container()
+    event.dl2.geometry["Hillas"] = ReconstructedGeometryContainer(
         alt=1.2 * u.rad, az=20 * u.deg, core_x=10 * u.m, core_y=-5 * u.m, is_valid=True, telescopes=[21, 22])
     return event
 
@@ -60,8 +71,8 @@ def test_event_messages():
     assert levels["trigger"]["event_type"] == EventType.SUBARRAY.value
     assert np.isclose(levels["trigger"]["time"], 1768964778.5)
     dl1 = levels["dl1"]
-    assert dl1["camera_frame_hillas_intensity"] == 120.0 and np.isclose(dl1["camera_frame_hillas_psi"], 30.0)
-    assert dl1["camera_frame_hillas_x"] == 0.05 and dl1["image"].shape == (1296,)
+    assert dl1["hillas_intensity"] == 120.0 and np.isclose(dl1["hillas_psi"], 30.0)
+    assert dl1["hillas_fov_lon"] == 0.5 and dl1["image"].shape == (1296,)
     dl2 = levels["dl2"]
     assert dl2["RF_tel_energy"] == 2.0 and dl2["Classifier_tel_prediction"] == 0.7
     assert dl2["Hillas_tel_impact_distance"] == 120.0
@@ -72,7 +83,7 @@ def test_event_messages():
     light = event_messages(make_event(), full=False, tel_ids=[22], stereo=False)
     assert [topic for topic, _, _ in light] == ["tel22"]
     assert "r1" not in light[0][2] and "image" not in light[0][2]["dl1"]
-    assert "camera_frame_hillas_intensity" in light[0][2]["dl1"]
+    assert "hillas_intensity" in light[0][2]["dl1"]
 
 
 def test_encode_decode():
@@ -197,8 +208,8 @@ def test_process_publishes_the_events(tmp_path):
         if levels is None:
             continue
         assert levels["dl1"]["tel_id"] == tel_id
-        np.testing.assert_allclose(levels["dl1"]["camera_frame_hillas_intensity"],
-                                   row["camera_frame_hillas_intensity"])
+        np.testing.assert_allclose(levels["dl1"]["hillas_intensity"],
+                                   row["hillas_intensity"])
         assert levels["dl1"]["image"].shape == (1296,) and "r0" in levels
         assert {"trigger", "r0", "r1", "dl1"} <= set(levels)
 

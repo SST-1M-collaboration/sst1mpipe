@@ -21,7 +21,7 @@ class CameraCoefficientsCalculator(TelescopeComponent):
     """
     Camera calibration coefficients of each chunk of the statistics of the ADC samples of the
     pedestal events (sst1mpipe-monitoring), written in the monitoring file and filled in
-    ``event.monitoring.tel[tel_id].camera.coefficients`` by the
+    ``event.tel[tel_id].monitoring.camera.coefficients`` by the
     `~sst1mpipe.io.monitoring_source.SST1MMonitoringSource`:
 
     - ``factor``: 1 / charge drop due to the voltage drop of the SiPMs with the NSB

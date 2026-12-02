@@ -4,7 +4,7 @@ import astropy.units as u
 import numpy as np
 import pandas as pd
 
-from ctapipe.containers import PixelStatus, R1CameraContainer
+from ctapipe.containers import PixelStatus, TelescopeR1Container
 from ctapipe.core import TelescopeComponent
 from ctapipe.core.traits import (
     BoolTelescopeParameter,
@@ -43,7 +43,7 @@ def get_default_window(telescope=None):
     ----------
     telescope: int
         Telescope number as in
-        event.trigger.tels_with_trigger (1, 2 for the simulations)
+        event.dl0.trigger.tels_with_trigger (1, 2 for the simulations)
 
     Returns
     -------
@@ -101,18 +101,20 @@ class ImageSaturationCorrector(TelescopeComponent):
 
     def __call__(self, event):
         """Correct the saturated pixels of the telescopes of the event"""
-        for tel_id in event.dl1.tel.keys():
+        for tel_id, tel_event in event.tel.items():
+            if tel_event.dl1 is None:
+                continue
             if self._correct_telescope(event, tel_id):
                 self.n_saturated_events[tel_id] = self.n_saturated_events.get(tel_id, 0) + 1
 
     @staticmethod
     def saturated_pixels(event, tel_id):
         """Pixels flagged as saturated in the pixel status of R1, without the outliers"""
-        pixel_status = event.r1.tel[tel_id].pixel_status
+        pixel_status = event.tel[tel_id].r1.pixel_status
         if pixel_status is None:
             return np.array([], dtype=int)
         saturated = (pixel_status & PixelStatus.SATURATED).astype(bool)
-        outlier_mask = event.monitoring.tel[tel_id].camera.coefficients.outlier_mask
+        outlier_mask = event.tel[tel_id].monitoring.camera.coefficients.outlier_mask
         if outlier_mask is not None:
             saturated &= ~np.atleast_2d(outlier_mask)[0]
         return np.flatnonzero(saturated)
@@ -121,19 +123,19 @@ class ImageSaturationCorrector(TelescopeComponent):
         integration_level = self.integration_level.tel[tel_id]
         peak_time_level = self.peak_time_level.tel[tel_id]
         # the peak times are computed from the R0 waveforms: none for the R1 events of a stream
-        if integration_level is None or peak_time_level is None or tel_id not in event.r0.tel:
+        if integration_level is None or peak_time_level is None or event.tel[tel_id].r0 is None:
             return False
         saturated = self.saturated_pixels(event, tel_id)
         if len(saturated) == 0:
             return False
 
         sample_time = (1 / self.subarray.tel[tel_id].camera.readout.sampling_rate).to_value(u.ns)
-        factor = event.monitoring.tel[tel_id].camera.coefficients.factor
-        factor = np.ones(len(event.dl1.tel[tel_id].image)) if factor is None else np.atleast_2d(factor)[0]
+        factor = event.tel[tel_id].monitoring.camera.coefficients.factor
+        factor = np.ones(len(event.tel[tel_id].dl1.image)) if factor is None else np.atleast_2d(factor)[0]
 
-        dl1 = event.dl1.tel[tel_id]
-        r0 = event.r0.tel[tel_id]
-        r1_waveform = event.r1.tel[tel_id].waveform[0]
+        dl1 = event.tel[tel_id].dl1
+        r0 = event.tel[tel_id].r0
+        r1_waveform = event.tel[tel_id].r1.waveform[0]
         for pixel in saturated:
             # the R1 waveform is proportional to the ADC samples of the pixel: same window
             w = r1_waveform[pixel]
@@ -172,16 +174,16 @@ class R0R1Calibrator(TelescopeComponent):
     """
     R0 -> R1 calibration of the SST-1M telescopes: the corrections which do not need the pedestal
     events, so that it can be done without monitoring data (e.g. the ZMQ streams of the real-time
-    analysis). For the observed data, fills ``event.r1.tel[tel_id]``
-    (`~ctapipe.containers.R1CameraContainer`, waveform in p.e. of shape
-    (n_channels=1, n_pixels, n_samples)) from ``event.r0.tel[tel_id]``:
+    analysis). For the observed data, fills ``event.tel[tel_id].r1``
+    (`~ctapipe.containers.TelescopeR1Container`, waveform in p.e. of shape
+    (n_channels=1, n_pixels, n_samples)) from ``event.tel[tel_id].r0``:
 
     1. subtraction of the pedestal computed by DigiCam (``r0.pedestal``)
     2. conversion from ADC to p.e. with the ``dc_to_pe`` of the calibration file
     3. window transmittance correction: division by the correction factor of each pixel
        of ``window_transmittance_file``
     4. bad pixels: the pixels with bad calibration parameters (``flag_bad_calibration_pixels``)
-       and the ``bad_pixels`` are added to ``event.monitoring.tel[tel_id].camera.coefficients.outlier_mask``,
+       and the ``bad_pixels`` are added to ``event.tel[tel_id].monitoring.camera.coefficients.outlier_mask``,
        so that their charge is interpolated by the ``invalid_pixel_handler`` of
        `~ctapipe.calib.CameraCalibrator`. The R1 waveforms of all the outliers (these pixels and
        the dead pixels of the monitoring) are set to 0.
@@ -194,7 +196,7 @@ class R0R1Calibrator(TelescopeComponent):
     The corrections which need the pedestal events (voltage drop correction, dead pixels) are the
     camera calibration coefficients computed by sst1mpipe-monitoring
     (`~sst1mpipe.monitoring.CameraCoefficientsCalculator`), filled in
-    ``event.monitoring.tel[tel_id].camera.coefficients`` by the monitoring source and applied by the
+    ``event.tel[tel_id].monitoring.camera.coefficients`` by the monitoring source and applied by the
     CameraCalibrator. Without them (no monitoring source), they are not applied (warning).
 
     ``calibrate_r0`` false (by default for the simulated telescopes 1 and 2): the R1 waveforms
@@ -369,36 +371,36 @@ class R0R1Calibrator(TelescopeComponent):
         otherwise the R1 waveforms of the event source are kept. The bad pixels are added to the
         outliers and the PDE drop to the factor of the camera calibration coefficients.
         """
-        for tel_id in sorted(event.r0.tel.keys() | event.r1.tel.keys()):
+        for tel_id in sorted(event.tel.keys()):
             self._calibrate_telescope_event(event, tel_id)
         return event
 
     def _calibrate_telescope_event(self, event, tel_id):
         if self.calibrate_r0.tel[tel_id]:
             # the R1 events of a ZMQ stream have no R0 waveforms: nothing to calibrate
-            if tel_id not in event.r0.tel:
+            if event.tel[tel_id].r0 is None:
                 return
             self._calibrate_telescope(event, tel_id)
-        elif tel_id not in event.r1.tel:
+        elif event.tel[tel_id].r1 is None:
             return
-        n_pixels = event.r1.tel[tel_id].waveform.shape[1]
+        n_pixels = event.tel[tel_id].r1.waveform.shape[1]
         mask_bad = self.bad_pixel_mask(tel_id, n_pixels)
         self.n_bad_pixels[tel_id] = int(mask_bad.sum())
         self._update_coefficients(event, tel_id, mask_bad)
         # the outliers (bad pixels, dead pixels of the monitoring) are also set to 0 in the R1
         # waveforms: their signal is not used by what reads the waveforms
-        outliers = np.atleast_2d(event.monitoring.tel[tel_id].camera.coefficients.outlier_mask)[0]
+        outliers = np.atleast_2d(event.tel[tel_id].monitoring.camera.coefficients.outlier_mask)[0]
         if outliers.any():
-            event.r1.tel[tel_id].waveform[:, outliers] = 0
-        if event.simulation is not None and event.simulation.tel[tel_id].true_image is not None:
-            event.simulation.tel[tel_id].true_image[mask_bad] = 0
+            event.tel[tel_id].r1.waveform[:, outliers] = 0
+        if event.tel[tel_id].simulation is not None and event.tel[tel_id].simulation.true_image is not None:
+            event.tel[tel_id].simulation.true_image[mask_bad] = 0
 
     def _update_coefficients(self, event, tel_id, mask_bad):
         """
         Add the bad pixels to the outliers and the PDE drop to the factor of the camera calibration
         coefficients of the event (new arrays: the coefficients of the monitoring are not modified)
         """
-        coefficients = event.monitoring.tel[tel_id].camera.coefficients
+        coefficients = event.tel[tel_id].monitoring.camera.coefficients
         if coefficients.outlier_mask is None:
             coefficients.outlier_mask = mask_bad[np.newaxis]
         else:
@@ -409,13 +411,13 @@ class R0R1Calibrator(TelescopeComponent):
             coefficients.factor = factor / pde_drop
 
     def _calibrate_telescope(self, event, tel_id):
-        r0 = event.r0.tel[tel_id]
+        r0 = event.tel[tel_id].r0
         if getattr(r0, "pedestal", None) is None:
             raise ValueError(
                 f"Telescope {tel_id}: no DigiCam pedestal in the R0 data (simulation?),"
                 " set R0R1Calibrator.calibrate_r0 to false for it"
             )
-        if event.monitoring.tel[tel_id].camera.coefficients.factor is None and tel_id not in self._without_coefficients:
+        if event.tel[tel_id].monitoring.camera.coefficients.factor is None and tel_id not in self._without_coefficients:
             self._without_coefficients.add(tel_id)
             self.log.warning(
                 "Telescope %d: no camera calibration coefficients of the pedestal events (no monitoring"
@@ -430,9 +432,9 @@ class R0R1Calibrator(TelescopeComponent):
         n_pixels = waveform.shape[1]
         pixel_status = np.full(n_pixels, PixelStatus.HIGH_GAIN_STORED, dtype=np.uint8)
         pixel_status[self.saturated_pixel_mask(tel_id, r0)] |= np.uint8(PixelStatus.SATURATED)
-        event.r1.tel[tel_id] = R1CameraContainer(
-            event_type=event.trigger.event_type,
-            event_time=event.trigger.tel[tel_id].time,
+        event.tel[tel_id].r1 = TelescopeR1Container(
+            event_type=event.dl0.trigger.event_type,
+            event_time=event.tel[tel_id].dl0.trigger.time,
             waveform=waveform,
             selected_gain_channel=np.zeros(n_pixels, dtype=np.int8),
             pixel_status=pixel_status,

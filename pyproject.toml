@@ -26,7 +26,7 @@ classifiers = [
   "Topic :: Scientific/Engineering :: Physics",
 ]
 dependencies = [
-  "ctapipe[eventio]~=0.32.0",
+  "ctapipe[eventio]~=0.33.0",
   "astropy>=7",  # pyirf 0.14 (IRF tools of ctapipe)
   "astroquery~=0.4.6",
   "click",
