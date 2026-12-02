@@ -1,0 +1,110 @@
+# Data quality of the SST-1M monitoring files (sst1mpipe-monitoring), checked with the CTAO qualpipe:
+#
+#   sst1mpipe-data-quality --input run.monitoring.h5 --output run.quality.h5 \
+#       --config sst1mpipe/resources/config/sst1mpipe_data_quality_config.yaml
+#
+# Each metric reads a monitoring table of each telescope (input_source, input_source_subtype),
+# computes a statistic per chunk of rows (descriptor) and checks it against the criteria
+# (TelescopeRangeCriterion: min_value / max_value, TelescopeThresholdCriterion: threshold / above),
+# given per telescope as ctapipe telescope parameters, e.g. [id, 21, 1.0] or [type, "*", 1.0].
+# The results (one row per chunk, pass/fail of each criterion) are written in
+# /dl1/monitoring/telescope/quality/<metric name>/tel_XXX of the output file.
+#
+# The thresholds below are starting values, to be tuned on the runs of good quality.
+
+MetricEvaluator:
+  data_category: DL1_MONITORING
+  metrics:
+    # -------------------------------------------------------------------------
+    # Noise of the pixels: median over the camera of the std of the calibrated
+    # images of the pedestal events (p.e.), a proxy of the NSB level
+    # -------------------------------------------------------------------------
+    - Metric:
+        name: "pedestal_image_std_median"
+        input_source: "camera/pixel_statistics"
+        input_source_subtype: "sky_pedestal_image"
+        table_column: "std"
+        array_element: SST
+        telescope_specific: true
+        descriptor: CameraStatisticsAggregator
+        descriptor_column: "median"
+        CameraStatisticsAggregator:
+          chunking_type: "SizeChunking"
+          SizeChunking:
+            chunk_size: 10
+            allow_undersized_tables: true
+        criteria:
+          - TelescopeRangeCriterion:
+              min_value:
+                - [type, "*", 0.5]
+              max_value:
+                - [type, "*", 3.0]
+
+    # -------------------------------------------------------------------------
+    # Voltage drop correction: mean over the camera of the factor of the camera
+    # calibration coefficients (1 / charge drop due to the NSB)
+    # -------------------------------------------------------------------------
+    - Metric:
+        name: "voltage_drop_factor_mean"
+        input_source: "camera/coefficients"
+        table_column: "factor"
+        array_element: SST
+        telescope_specific: true
+        descriptor: CameraStatisticsAggregator
+        descriptor_column: "mean"
+        CameraStatisticsAggregator:
+          chunking_type: "SizeChunking"
+          SizeChunking:
+            chunk_size: 100
+            allow_undersized_tables: true
+        criteria:
+          - TelescopeRangeCriterion:
+              min_value:
+                - [type, "*", 1.0]
+              max_value:
+                - [type, "*", 1.3]
+
+    # -------------------------------------------------------------------------
+    # Dead pixels: percentage of outlier pixels of the camera calibration coefficients
+    # -------------------------------------------------------------------------
+    - Metric:
+        name: "outlier_pixels_percentage"
+        input_source: "camera/coefficients"
+        table_column: "outlier_mask"
+        array_element: SST
+        telescope_specific: true
+        descriptor: PercentageDescriptor
+        descriptor_column: "percentage"
+        PercentageDescriptor:
+          chunking_type: "SizeChunking"
+          SizeChunking:
+            chunk_size: 100
+            allow_undersized_tables: true
+        criteria:
+          - TelescopeThresholdCriterion:
+              threshold:
+                - [type, "*", 10.0]
+              above: false
+
+    # -------------------------------------------------------------------------
+    # Pointing: lowest altitude of the telescope. The pointing table is in rad:
+    # 0.5236 rad = 30 deg
+    # -------------------------------------------------------------------------
+    - Metric:
+        name: "pointing_altitude_min"
+        input_source: "pointing"
+        table_column: "altitude"
+        array_element: SST
+        telescope_specific: true
+        descriptor: CameraStatisticsAggregator
+        descriptor_column: "min"
+        CameraStatisticsAggregator:
+          chunking_type: "SizeChunking"
+          SizeChunking:
+            chunk_size: 1000
+            allow_undersized_tables: true
+        criteria:
+          - TelescopeThresholdCriterion:
+              threshold:
+                - [type, "*", 0.5236]
+              above: true
