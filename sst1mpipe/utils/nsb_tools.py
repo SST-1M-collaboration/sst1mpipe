@@ -189,10 +189,10 @@ def get_dark_baseline(filename, max_evt=500, event_types=None, n_samples=50):
     n_used_samples = 0
     with SST1MEventSource(input_url=filename, max_events=max_evt) as source:
         for event in source:
-            if event.trigger.event_type not in event_types:
+            if event.dl0.trigger.event_type not in event_types:
                 continue
-            tel_id = event.trigger.tels_with_trigger[0]
-            samples = np.asarray(event.r0.tel[tel_id].waveform[0][:, :n_samples], dtype=np.float64)
+            tel_id = event.dl0.trigger.tels_with_trigger[0]
+            samples = np.asarray(event.tel[tel_id].r0.waveform[0][:, :n_samples], dtype=np.float64)
             baseline_sum += samples.sum(axis=1)
             n_events += 1
             n_used_samples = samples.shape[1]

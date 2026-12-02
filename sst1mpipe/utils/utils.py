@@ -232,7 +232,7 @@ def get_tel_string(tel, mc=True):
     ----------
     tel: int
         Telescope number as in
-        event.trigger.tels_with_trigger
+        event.dl0.trigger.tels_with_trigger
     mc: bool
 
     Returns
@@ -297,7 +297,7 @@ def simbad_query(ra=None, dec=None, max_mag=8):
 def add_trigger_time(event, telescope=None):
     """
     Stores local_camera_clock provided with event source
-    in event.trigger with nanosecond precision, see
+    in event.dl0.trigger with nanosecond precision, see
     https://github.com/cta-observatory/ctapipe_io_nectarcam/issues/24
     Note: If we read the data using ctapipe.io.read_table,
     the numerical precision is lost anyway. This is the reason
@@ -320,8 +320,8 @@ def add_trigger_time(event, telescope=None):
 
 
     # We assume tai scale
-    event.trigger.time = camera_clock_to_time(event.r0.tel[telescope].event_time)
-    event.trigger.tel[telescope].time = event.trigger.time
+    event.dl0.trigger.time = camera_clock_to_time(event.tel[telescope].r0.event_time)
+    event.tel[telescope].dl0.trigger.time = event.dl0.trigger.time
 
     return event
 
@@ -388,10 +388,10 @@ def add_pointing_to_events(
     """
 
     wobble_coords = SkyCoord(ra=float(ra) * u.deg, dec=float(dec) * u.deg, frame='icrs')
-    horizon_frame = AltAz(obstime=event.trigger.time, location=location)
+    horizon_frame = AltAz(obstime=event.dl0.trigger.time, location=location)
     tel_pointing = wobble_coords.transform_to(horizon_frame)
-    event.monitoring.tel[telescope].pointing.azimuth  = tel_pointing.az.to('rad')
-    event.monitoring.tel[telescope].pointing.altitude = tel_pointing.alt.to('rad')
+    event.tel[telescope].monitoring.pointing.azimuth  = tel_pointing.az.to('rad')
+    event.tel[telescope].monitoring.pointing.altitude = tel_pointing.alt.to('rad')
     event.monitoring.pointing.array_azimuth  = tel_pointing.az.to('rad')
     event.monitoring.pointing.array_altitude = tel_pointing.alt.to('rad')
     event.monitoring.pointing.array_ra  = wobble_coords.ra.to('rad')

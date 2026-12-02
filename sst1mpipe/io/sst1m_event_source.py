@@ -13,6 +13,9 @@ from astropy.time import Time
 from ctapipe.containers import (
     CoordinateFrameType,
     EventType,
+    SubarrayDL0Container,
+    TelescopeDL0Container,
+    TelescopeEventIndexContainer,
     ObservingMode,
     PointingMode,
     SchedulingBlockContainer,
@@ -43,6 +46,7 @@ from sst1mpipe.io.containers import (
     SST1MObservationBlockContainer,
     CameraEventType,
     SST1MArrayEventContainer,
+    SST1MR0CameraContainer,
 )
 from sst1mpipe.time import local_time_to_time
 
@@ -446,7 +450,11 @@ def fill_r0_event(array_event, camera_event, order=None, pedestal_type=EventType
     samples = camera_event.hiGain.waveforms.samples.reshape(n_pixels, -1)
     n_samples = samples.shape[1]
 
-    r0 = array_event.r0.tel[tel_id]
+    tel_event = array_event.tel[tel_id]
+    tel_event.index = TelescopeEventIndexContainer(
+        obs_id=array_event.index.obs_id, event_id=array_event.index.event_id, tel_id=tel_id,
+    )
+    r0 = tel_event.r0 = SST1MR0CameraContainer()
     r0.waveform = samples[sort_ids].reshape(1, n_pixels, n_samples)
     # baseline of DigiCam in 1/16 ADC (int16); negative for the pixels without data (dead modules): 0.
     # float32 holds it exactly (float16 would not: 11 bits of mantissa)
@@ -468,16 +476,23 @@ def fill_r0_event(array_event, camera_event, order=None, pedestal_type=EventType
         )
         setattr(r0, name, traces)
 
-    array_event.trigger.time = local_time
-    array_event.trigger.tel[tel_id].time = local_time
-    array_event.trigger.tels_with_trigger = [tel_id]
+    if array_event.dl0 is None:
+        array_event.dl0 = SubarrayDL0Container()
+    if tel_event.dl0 is None:
+        tel_event.dl0 = TelescopeDL0Container()
+    subarray_trigger = array_event.dl0.trigger
+    tel_trigger = tel_event.dl0.trigger
+    subarray_trigger.time = local_time
+    tel_trigger.time = local_time
+    subarray_trigger.tels_with_trigger = [tel_id]
+    subarray_trigger.tels_with_data = [tel_id]
     pixels = trigger_pixels(r0)
     if pixels is not None:
-        array_event.trigger.tel[tel_id].trigger_pixels = pixels
-        array_event.trigger.tel[tel_id].n_trigger_pixels = len(pixels)
+        tel_trigger.trigger_pixels = pixels
+        tel_trigger.n_trigger_pixels = len(pixels)
     event_type = camera_event_type_to_event_type(r0.event_type, pedestal_type=pedestal_type)
-    array_event.trigger.event_type = event_type
-    array_event.trigger.tel[tel_id].event_type = event_type
+    subarray_trigger.event_type = event_type
+    tel_trigger.event_type = event_type
     return tel_id
 
 
@@ -497,10 +512,10 @@ class SST1MEventSource(EventSource):
     - ``event.index``: ``obs_id`` from the date and run number of the file name, and ``event_id``,
       the SWAT array event id if the file has them (see `swat_event_ids_available`), the camera
       event number otherwise;
-    - ``event.r0.tel[tel_id]`` (``SST1MR0CameraContainer``): the waveforms,
+    - ``event.tel[tel_id].r0`` (``SST1MR0CameraContainer``): the waveforms,
       DigiCam baselines and flags of the pixels in pixel id order, the camera event type and number,
       the event times, and the trigger traces in patch order (see ``fill_r0_event``);
-    - ``event.trigger``: the time (White Rabbit, TAI), the telescope and the event type. The internal
+    - ``event.dl0.trigger``: the time (White Rabbit, TAI), the telescope and the event type. The internal
       triggers of the camera are pedestal events of the type of the run (`pedestal_event_type`);
     - ``event.monitoring.pointing``: the right ascension and declination of the pointing. The
       altitude and azimuth come from the monitoring data
@@ -519,8 +534,8 @@ class SST1MEventSource(EventSource):
     >>> from ctapipe.io import EventSource
     >>> with EventSource("SST1M2_20260120_1102.fits.fz", max_events=10) as source:  # doctest: +SKIP
     ...     for event in source:
-    ...         r0 = event.r0.tel[source.tel_id]
-    ...         print(event.index.event_id, event.trigger.event_type, r0.waveform.shape)
+    ...         r0 = event.tel[source.tel_id].r0
+    ...         print(event.index.event_id, event.dl0.trigger.event_type, r0.waveform.shape)
 
     See Also
     --------
@@ -703,8 +718,8 @@ class SST1MEventSource(EventSource):
         """
         if self._pointing is None:
             return
-        array_event.monitoring.pointing.array_ra = self._pointing.ra.to(u.rad)
-        array_event.monitoring.pointing.array_dec = self._pointing.dec.to(u.rad)
+        array_event.monitoring.pointing.ra = self._pointing.ra.to(u.rad)
+        array_event.monitoring.pointing.dec = self._pointing.dec.to(u.rad)
 
     @property
     def is_simulation(self):
@@ -752,7 +767,7 @@ class SST1MEventSource(EventSource):
             for event_counter, event in enumerate(f.Events):
                 # a new container for each event: its monitoring data are filled by the monitoring sources
                 array_event = SST1MArrayEventContainer()
-                array_event.r0.meta = dict(is_simulation=False)
+                array_event.index.obs_id = self.run_id
                 if self._swat_event_ids_available:
                     array_event.index.event_id = event.arrayEvtNum
                 else:

@@ -9,7 +9,7 @@ import tables
 from ctapipe.containers import CameraCalibrationContainer, StatisticsContainer, TelescopePointingContainer
 from ctapipe.io import HDF5MonitoringSource, read_table
 from ctapipe.io.hdf5dataformat import DL1_CAMERA_COEFFICIENTS_GROUP
-from ctapipe.io.monitoringtypes import MonitoringType
+from ctapipe.io.monitoringtypes import TelescopeMonitoringType
 from ctapipe.monitoring import StatisticsInterpolator
 
 from sst1mpipe.io.io import R0_PIXEL_STATISTICS_GROUP
@@ -36,12 +36,11 @@ class LastChunkStatisticsInterpolator(StatisticsInterpolator):
 
     def add_table(self, tel_id, input_table):
         """As the ctapipe ChunkInterpolator, but the start and end of the chunks are kept as astropy times"""
-        self._check_tables(input_table)
+        super().add_table(tel_id, input_table)
         table = input_table.copy()
         table.sort("time_start")
         self.time_start[tel_id] = Time(table["time_start"])
         self.time_end[tel_id] = Time(table["time_end"])
-        self.values[tel_id] = {column: table[column] for column in self.columns}
 
     def _interpolate_chunk(self, tel_id, column, time, timestamp_tolerance=0 * u.s):
         time_start, time_end = self.time_start[tel_id], self.time_end[tel_id]
@@ -97,7 +96,7 @@ class LastChunkCoefficients:
 class SST1MMonitoringSource(HDF5MonitoringSource):
     """
     Monitoring data of the SST-1M runs (files of sst1mpipe-monitoring), interpolated at the
-    time of the events in their monitoring containers (``event.monitoring.tel[tel_id]``),
+    time of the events in their monitoring containers (``event.tel[tel_id].monitoring``),
     as by the ctapipe `~ctapipe.io.HDF5MonitoringSource`, with:
 
     - the statistics of the ADC samples of the pedestal events (R0 tables ``<event type>_waveform``)
@@ -125,12 +124,13 @@ class SST1MMonitoringSource(HDF5MonitoringSource):
 
     def _process_image_statistics(self):
         """Statistics of the images of the pedestal events: last chunk ended before the event"""
-        for name in list(getattr(self, "pixel_stats_dict", {})):
+        for name in list(self._pixel_stats):
             interpolator = LastChunkStatisticsInterpolator()
-            for tel_id in self.subarray.tel_ids:
-                # the outliers are already NaN (HDF5MonitoringSource)
-                interpolator.add_table(tel_id, self._pixel_statistics[tel_id][name])
-            self.pixel_stats_dict[name] = interpolator
+            for tel_id, tel_statistics in self._pixel_statistics.items():
+                if name in tel_statistics:
+                    # the outliers are already NaN (HDF5MonitoringSource)
+                    interpolator.add_table(tel_id, tel_statistics[name])
+            self._pixel_stats[name] = interpolator
 
     def _process_waveform_statistics(self, file):
         """Statistics of the ADC samples of the pedestal events (R0 pixel statistics tables)"""
@@ -164,28 +164,35 @@ class SST1MMonitoringSource(HDF5MonitoringSource):
 
     def fill_monitoring_container(self, event):
         """
-        Fill the monitoring containers of the telescopes of the monitoring files, at the
-        time of the event
+        Fill the monitoring containers of the telescopes of the event, at the time of their trigger
         """
-        time = event.trigger.time
-        for tel_id in self.subarray.tel_ids:
-            monitoring = event.monitoring.tel[tel_id]
+        for tel_id, tel_event in event.tel.items():
+            if tel_event.dl0 is None:
+                raise ValueError(f"Monitoring interpolation requires DL0 trigger information for telescope {tel_id}")
+            time = tel_event.dl0.trigger.time
+            monitoring = tel_event.monitoring
             statistics = monitoring.camera.pixel_statistics
-            if self.has_pixel_statistics:
-                for name in self.pixel_stats_dict:
-                    values = self.get_values(MonitoringType.PIXEL_STATISTICS, time=time, tel_id=tel_id, subtype=name)
-                    field = "pedestal_image" if "pedestal_image" in name else name
-                    # statistics of channel 0: the images are gain selected
-                    statistics[field] = statistics_container(values, channel=0)
+            for name, tel_statistics in (
+                (name, self._pixel_statistics.get(tel_id, {})) for name in self._pixel_stats
+            ):
+                if name not in tel_statistics:
+                    continue
+                values = self.get_telescope_values(
+                    tel_id, time, TelescopeMonitoringType.PIXEL_STATISTICS, subtype=name,
+                )
+                field = "pedestal_image" if "pedestal_image" in name else name
+                # statistics of channel 0: the images are gain selected
+                statistics[field] = statistics_container(values, channel=0)
+            if "pedestal_waveform" in statistics.fields:
                 for interpolator in getattr(self, "_waveform_interpolators", {}).values():
-                    if "pedestal_waveform" in statistics.fields:
+                    if tel_id in interpolator.values:
                         values = interpolator(tel_id, time, self.timestamp_tolerance)
                         statistics["pedestal_waveform"] = statistics_container(values)
             if self.has_camera_coefficients:
                 if self._coefficients is None:
                     self._coefficients = LastChunkCoefficients(self._coefficient_tables)
                 monitoring.camera.coefficients = self._coefficients(tel_id, time, self.timestamp_tolerance)
-            if self.has_pointings:
+            if tel_id in self._telescope_pointings:
                 try:
                     monitoring.pointing = self.get_telescope_pointing_container(tel_id, time)
                 except ValueError:

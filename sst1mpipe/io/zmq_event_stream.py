@@ -132,7 +132,7 @@ def event_messages(event, full=True, tel_ids=None, stereo=True):
 
     Parameters
     ----------
-    event : ctapipe.containers.ArrayEventContainer
+    event : ctapipe.containers.SubarrayEventContainer
         The processed event (e.g. a `~sst1mpipe.io.containers.SST1MArrayEventContainer`).
     full : bool
         Send the waveforms (R0, R1, DL0) and the DL1 images; else only the trigger, the DL1
@@ -148,44 +148,46 @@ def event_messages(event, full=True, tel_ids=None, stereo=True):
         ``levels`` is ``{level: {field: value}}``.
     """
     tel_ids = None if tel_ids is None else {int(t) for t in tel_ids}
-    telescopes = sorted({*event.trigger.tel, *event.r0.tel, *event.r1.tel, *event.dl0.tel, *event.dl1.tel,
-                         *event.dl2.tel})
-    event_type = _value(event.trigger.event_type)
+    telescopes = sorted(event.tel)
+    event_type = _value(event.dl0.trigger.event_type)
     messages = []
     for tel_id in telescopes:
         if tel_ids is not None and tel_id not in tel_ids:
             continue
         levels = {}
-        if tel_id in event.trigger.tel:
-            trigger = _fields(event.trigger.tel[tel_id])
+        tel_event = event.tel[tel_id]
+        if tel_event.dl0 is not None:
+            trigger = _fields(tel_event.dl0.trigger)
             trigger["event_type"] = event_type
             levels["trigger"] = trigger
         if full:
             for level in FULL_LEVELS:
-                container = getattr(event, level).tel.get(tel_id)
+                container = getattr(tel_event, level)
+                if level == "dl0" and container is not None:
+                    container = container.camera
                 if container is not None:
                     fields = _fields(container)
                     if fields:
                         levels[level] = fields
             _share_waveform(levels)
-        if tel_id in event.dl1.tel:
-            dl1 = event.dl1.tel[tel_id]
+        if tel_event.dl1 is not None:
+            dl1 = tel_event.dl1
             fields = _fields(dl1.parameters, recursive=True) if dl1.parameters is not None else {}
             for name in ("is_valid", *(IMAGE_FIELDS if full else ())):
                 value = _value(getattr(dl1, name)) if name in dl1.fields else None
                 if value is not None:
                     fields[name] = value
             levels["dl1"] = fields
-        if tel_id in event.dl2.tel:
-            row = _dl2_row(event.dl2.tel[tel_id], stereo=False)
+        if tel_event.dl2 is not None:
+            row = _dl2_row(tel_event.dl2, stereo=False)
             if row:
                 levels["dl2"] = row
         if levels:
             messages.append((telescope_topic(tel_id), tel_id, levels))
-    if stereo:
-        row = _dl2_row(event.dl2.stereo, stereo=True)
+    if stereo and event.dl2 is not None:
+        row = _dl2_row(event.dl2, stereo=True)
         if row:
-            row["time"] = _value(event.trigger.time)
+            row["time"] = _value(event.dl0.trigger.time)
             messages.append((STEREO_TOPIC, 0, {"dl2_stereo": row}))
     return messages
 
@@ -202,8 +204,10 @@ def _share_waveform(levels):
 
 def _has_image(event):
     """Whether a telescope of the event has a DL1 image (a finite Hillas intensity)"""
-    for dl1 in event.dl1.tel.values():
-        parameters = dl1.parameters
+    for tel_event in event.tel.values():
+        if tel_event.dl1 is None:
+            continue
+        parameters = tel_event.dl1.parameters
         intensity = parameters.hillas.intensity if parameters is not None else None
         if intensity is not None and np.isfinite(intensity):
             return True

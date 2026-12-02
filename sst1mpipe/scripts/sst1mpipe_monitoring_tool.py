@@ -44,7 +44,8 @@ from ctapipe.calib import CameraCalibrator
 from ctapipe.core import Provenance, Tool, ToolConfigurationError
 from ctapipe.core.traits import Bool, Float, Path, classes_with_traits, flag
 from ctapipe.io import EventSource, HDF5TableWriter, metadata, write_table
-from ctapipe.io.datawriter import write_reference_metadata_headers
+import ctao_datamodel.models.dataproducts as dp
+from ctapipe.io.datawriter import DATA_MODEL_VERSION
 from ctapipe.io.hdf5dataformat import DL0_TEL_POINTING_GROUP, DL1_CAMERA_COEFFICIENTS_GROUP, DL1_PIXEL_STATISTICS_GROUP
 from ctapipe.monitoring.aggregator import BaseChunking, StatisticsAggregator
 from ctapipe.monitoring.outlier import OutlierDetector
@@ -167,12 +168,12 @@ class MonitoringTool(Tool):
     def start(self):
         # first pass: times of the events and ADC samples of the pedestal events
         for event in self.with_progress_bar(self.event_source, "pass 1/2"):
-            for tel_id in event.trigger.tels_with_trigger:
-                time = event.trigger.tel[tel_id].time
+            for tel_id in event.dl0.trigger.tels_with_trigger:
+                time = event.tel[tel_id].dl0.trigger.time
                 first, _ = self.event_times.get(tel_id, (time, time))
                 self.event_times[tel_id] = (first, time)
-            if event.trigger.event_type in PEDESTAL_EVENT_TYPES:
-                self.add_pedestal_waveforms(event, event.trigger.event_type)
+            if event.dl0.trigger.event_type in PEDESTAL_EVENT_TYPES:
+                self.add_pedestal_waveforms(event, event.dl0.trigger.event_type)
         self.waveform_statistics = self.compute_statistics(self.pedestal_waveforms, self.waveform_calculator, "waveform")
         if len(self.waveform_statistics) == 0:
             return
@@ -190,7 +191,7 @@ class MonitoringTool(Tool):
         }
         source = self.enter_context(EventSource(parent=self))
         for event in self.with_progress_bar(source, "pass 2/2"):
-            event_type = event.trigger.event_type
+            event_type = event.dl0.trigger.event_type
             if event_type in coefficients:
                 self.add_pedestal_images(event, event_type, coefficients[event_type])
         if self.n_pedestals_without_statistics > 0:
@@ -211,11 +212,14 @@ class MonitoringTool(Tool):
 
     def add_pedestal_waveforms(self, event, event_type):
         """Mean and std of the ADC samples of each pixel (R0) of a pedestal event"""
-        for tel_id, r0 in event.r0.tel.items():
+        for tel_id, tel_event in event.tel.items():
+            r0 = tel_event.r0
+            if r0 is None:
+                continue
             samples = np.asarray(r0.waveform, dtype=np.float64)
             moments = np.stack([samples.mean(axis=-1), samples.std(axis=-1)]).astype(np.float32)
             self.pedestal_waveforms[tel_id, event_type].append(
-                (event.trigger.tel[tel_id].time, event.index.event_id, moments)
+                (event.tel[tel_id].dl0.trigger.time, event.index.event_id, moments)
             )
 
     def add_pedestal_images(self, event, event_type, coefficients):
@@ -225,18 +229,21 @@ class MonitoringTool(Tool):
         ended before it: voltage drop correction, dead pixels) and ImageSaturationCorrector.
         The events without coefficients are not used, as in sst1mpipe-process.
         """
-        for tel_id in event.r0.tel:
-            event.monitoring.tel[tel_id].camera.coefficients = coefficients(tel_id, event.trigger.time)
-            if event.monitoring.tel[tel_id].camera.coefficients.factor is None:
+        for tel_id in event.tel:
+            event.tel[tel_id].monitoring.camera.coefficients = coefficients(tel_id, event.dl0.trigger.time)
+            if event.tel[tel_id].monitoring.camera.coefficients.factor is None:
                 self.n_pedestals_without_statistics += 1
                 return
         self.r0_r1_calibrator(event)
         self.camera_calibrator(event)
         self.image_saturation_corrector(event)
-        for tel_id, dl1 in event.dl1.tel.items():
+        for tel_id, tel_event in event.tel.items():
+            dl1 = tel_event.dl1
+            if dl1 is None:
+                continue
             # shape (n_channels, n_pixels) of the ctapipe pixel statistics
             image = np.asarray(dl1.image, dtype=np.float32)[np.newaxis]
-            self.pedestal_images[tel_id, event_type].append((event.trigger.tel[tel_id].time, event.index.event_id, image))
+            self.pedestal_images[tel_id, event_type].append((event.tel[tel_id].dl0.trigger.time, event.index.event_id, image))
 
     def compute_statistics(self, pedestal_events, calculator, column):
         """
@@ -285,15 +292,25 @@ class MonitoringTool(Tool):
                 writer.write("configuration/observation/scheduling_block", scheduling_block)
             for observation_block in source.observation_blocks.values():
                 writer.write("configuration/observation/observation_block", observation_block)
-            write_reference_metadata_headers(
-                obs_ids=source.obs_ids,
-                subarray=subarray,
-                writer=writer,
-                is_simulation=False,
-                data_levels=[],
-                contact_info=metadata.Contact(parent=self),
-                instrument_info=metadata.Instrument(parent=self),
+            obs_ids = source.obs_ids
+            product = dp.Product(
+                description="SST-1M monitoring data (sst1mpipe-monitoring)",
+                creation_time=Time.now(),
+                data=dp.ProductType(
+                    level=dp.DataLevel.R0,
+                    division=dp.DataDivision.MONITORING,
+                    association=dp.DataAssociation.TELESCOPE,
+                    type=dp.DataType.CAMERA_CALIBRATION,
+                ),
+                instance=dp.InstanceIdentifier(
+                    obs_id=obs_ids[0] if len(obs_ids) == 1 else None,
+                    facility_name=dp.FacilityName.CTAO,
+                ),
+                curation=metadata.Curation(parent=self).to_model(),
+                model=dp.DataModel(name="ctapipe", version=DATA_MODEL_VERSION, url=None),
+                contact=metadata.Contact(parent=self).to_model(),
             )
+            metadata.write_product_metadata_hdf5(product, writer.h5file)
 
     def write_pointing_tables(self):
         """
