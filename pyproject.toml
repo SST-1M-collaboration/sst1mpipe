@@ -8,7 +8,7 @@ name = "sst1mpipe"
 # The versions follow the ctapipe versions: sst1mpipe 0.32.x uses ctapipe 0.32.
 # Alpha releases (0.32.0aN) until the DL1 to DL3 steps and the stereo matching use the new
 # ctapipe tools.
-version = "0.32.0a1"
+version = "0.32.0a2"
 description = "Analysis chain for the SST-1M prototype"
 authors = [
   { name = "SST-1M collaboration" }
