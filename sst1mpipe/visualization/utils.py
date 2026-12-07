@@ -8,6 +8,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
+from pyirf.binning import create_bins_per_decade  # noqa: E402
 
 __all__ = [
     "LIMITS",
@@ -21,15 +22,15 @@ __all__ = [
     "plot_per_log_energy_bin",
 ]
 
-#: true energy bins of the performance plots (5 per decade)
-ENERGY_BINS = np.logspace(-1, np.log10(300), 18) * u.TeV
+#: true energy bins of the performance plots: 10^-1 to 10^3 TeV, 5 per decade
+ENERGY_BINS = create_bins_per_decade(10**-1 * u.TeV, 10**3 * u.TeV, bins_per_decade=5)
 
 #: axis limits of all the figures
 LIMITS = {
-    "energy": (0.1, 300),  # TeV
+    "energy": (0.1, 1000),  # TeV
     "bias": (-0.5, 0.5),  # relative
     "resolution": (0, 0.5),  # relative
-    "migration": (0.1, 300),  # TeV, reconstructed vs true energy
+    "migration": (0.1, 1000),  # TeV, reconstructed vs true energy
     "disp": (0, 4),  # deg
     "fraction": (0, 1.02),
 }
