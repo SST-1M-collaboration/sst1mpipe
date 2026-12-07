@@ -32,7 +32,7 @@ def irf_file(path):
 
 
 def plot(irf, sources, output, n_off, title):
-    from sst1mpipe.ml.plots import COLORS, MUTED, figure, save
+    from sst1mpipe.visualization.utils import COLORS, MUTED, figure, save
     from sst1mpipe.performance.irf_plots import IRF_LIMITS
 
     fig, ax = figure()
