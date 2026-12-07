@@ -303,7 +303,7 @@ The events, the pointing tables, the statistics of the images of the pedestal ev
 scheduling and observation blocks of the runs are merged. The statistics of the ADC samples
 (``/r0/monitoring``) and ``/dl1/info`` are not: they stay in the monitoring and DL1 files of the runs.
 ``--no-dl1-images`` merges the files without the images. The simulated DL1 files are merged in the same
-way (``sst1mpipe_merge_hdf5`` for a directory of MC files).
+way (``sst1mpipe-merge``, the ctapipe-merge of sst1mpipe, with ``--obs-id-offset`` to merge simulations of several zenith angles, which have the same obs_ids).
 
 
 Reading the outputs
