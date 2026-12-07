@@ -18,26 +18,19 @@ from sst1mpipe.performance.irf_tools import BACKGROUND_SPECTRA, CRAB_SPECTRA, Gl
 
 __all__ = ["SST1MEventSelectionOptimizer", "GlobalThetaPercentileCuts"]
 
-def _crab_trait():
-    return CaselessStrEnum(
-        list(CRAB_SPECTRA), default_value="MAGIC",
-        help="Crab Nebula spectrum of CRAB_HEGRA: MAGIC (log-parabola, SST-1M Crab paper) or HEGRA",
-    ).tag(config=True)
-
-
-def _background_trait():
-    return CaselessStrEnum(
-        list(BACKGROUND_SPECTRA), default_value="p_he",
-        help="Proton spectrum of IRFDOC_PROTON_SPECTRUM: p_he (protons + helium of DAMPE) or protons",
-    ).tag(config=True)
-
 
 class SST1MEventSelectionOptimizer(EventSelectionOptimizer):
     """ctapipe-optimize-event-selection with the spectra and cuts of the SST-1M Crab paper"""
 
     name = "sst1mpipe-optimize-event-selection"
-    crab = _crab_trait()
-    background = _background_trait()
+    crab = CaselessStrEnum(
+        list(CRAB_SPECTRA), default_value="MAGIC",
+        help="Crab Nebula spectrum of CRAB_HEGRA: MAGIC (log-parabola, SST-1M Crab paper) or HEGRA",
+    ).tag(config=True)
+    background = CaselessStrEnum(
+        list(BACKGROUND_SPECTRA), default_value="p_he",
+        help="Proton spectrum of IRFDOC_PROTON_SPECTRUM: p_he (protons + helium of DAMPE) or protons",
+    ).tag(config=True)
     aliases = {**EventSelectionOptimizer.aliases, "crab": "SST1MEventSelectionOptimizer.crab",
                "background": "SST1MEventSelectionOptimizer.background"}
 
