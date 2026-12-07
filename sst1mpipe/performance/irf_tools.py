@@ -1,9 +1,10 @@
 """
 IRFs with the ctapipe IRF tools as in the SST-1M Crab paper (arXiv:2506.01733):
 
-- `use_spectra`: the spectra of the event weights of the ctapipe tools, the Crab Nebula of MAGIC
-  (log-parabola of Aleksić et al. 2015, ``CRAB_MAGIC_JHEAP2015`` of pyirf, Sec. 5.1, 5.3 of the paper)
-  in place of HEGRA, and the protons weighted to protons + helium (DAMPE, ``DAMPE_P_He_SPECTRUM``)
+- `Spectra`: the spectra of ctapipe (``ctapipe.irf.Spectra``) and those of the paper, the Crab Nebula
+  of MAGIC (log-parabola of Aleksić et al. 2015, ``CRAB_MAGIC_JHEAP2015`` of pyirf, Sec. 5.1, 5.3) and
+  the protons weighted to protons + helium (DAMPE, ``DAMPE_P_HE_SPECTRUM``), registered in
+  ``ctapipe.irf.SPECTRA``: the target spectra of the sst1mpipe IRF tools
 - `GlobalThetaPercentileCuts`: the cuts of the paper (Sec. 5.3), a gammaness cut keeping a fraction of
   the gammas in each reconstructed energy bin and one theta cut for all the energies, keeping a
   fraction of the gammas left by the gammaness cut
@@ -17,6 +18,7 @@ the configurations are these spectra in the sst1mpipe tools (``sst1mpipe-optimiz
 ``sst1mpipe-compute-irf``).
 """
 import operator
+from enum import StrEnum
 
 import astropy.units as u
 import numpy as np
@@ -27,30 +29,27 @@ from ctapipe.core.traits import Int
 from ctapipe.irf.benchmarks import Sensitivity2dMaker
 from ctapipe.irf.optimize import PercentileCuts
 from pyirf.cuts import evaluate_binned_cut
-from pyirf.spectral import CRAB_HEGRA, CRAB_MAGIC_JHEAP2015, DAMPE_P_He_SPECTRUM, IRFDOC_PROTON_SPECTRUM
+from pyirf.spectral import CRAB_MAGIC_JHEAP2015, DAMPE_P_He_SPECTRUM
 
 __all__ = [
-    "CRAB_SPECTRA",
-    "BACKGROUND_SPECTRA",
     "GlobalThetaPercentileCuts",
     "MinimumStatisticsSensitivity2dMaker",
     "use_spectra",
 ]
 
-#: Crab Nebula spectrum of ``CRAB_HEGRA`` in the ctapipe IRF tools
-CRAB_SPECTRA = {"MAGIC": CRAB_MAGIC_JHEAP2015, "HEGRA": CRAB_HEGRA}
-#: proton spectrum of ``IRFDOC_PROTON_SPECTRUM`` in the ctapipe IRF tools: p_he (protons + helium), protons
-BACKGROUND_SPECTRA = {"p_he": DAMPE_P_He_SPECTRUM, "protons": IRFDOC_PROTON_SPECTRUM}
+class Spectra(StrEnum):
+    """Target spectra of the sst1mpipe IRF tools: those of ctapipe and those of the SST-1M Crab paper"""
+
+    CRAB_HEGRA = "CRAB_HEGRA"
+    IRFDOC_ELECTRON_SPECTRUM = "IRFDOC_ELECTRON_SPECTRUM"
+    IRFDOC_PROTON_SPECTRUM = "IRFDOC_PROTON_SPECTRUM"
+    CRAB_MAGIC_JHEAP2015 = "CRAB_MAGIC_JHEAP2015"
+    DAMPE_P_HE_SPECTRUM = "DAMPE_P_HE_SPECTRUM"
 
 
-def use_spectra(crab="MAGIC", background="p_he"):
-    """
-    Spectra of the event weights of the ctapipe IRF tools (``ctapipe.irf.spectra.SPECTRA``, global):
-    ``CRAB_HEGRA`` -> the Crab spectrum ``crab`` (`CRAB_SPECTRA`), ``IRFDOC_PROTON_SPECTRUM`` -> the proton
-    spectrum ``background`` (`BACKGROUND_SPECTRA`)
-    """
-    spectra.SPECTRA[spectra.Spectra.CRAB_HEGRA] = CRAB_SPECTRA[crab]
-    spectra.SPECTRA[spectra.Spectra.IRFDOC_PROTON_SPECTRUM] = BACKGROUND_SPECTRA[background]
+# ctapipe looks the spectra up by name in SPECTRA (StrEnum members hash as their names)
+spectra.SPECTRA[Spectra.CRAB_MAGIC_JHEAP2015] = CRAB_MAGIC_JHEAP2015
+spectra.SPECTRA[Spectra.DAMPE_P_HE_SPECTRUM] = DAMPE_P_He_SPECTRUM
 
 
 class GlobalThetaPercentileCuts(PercentileCuts):

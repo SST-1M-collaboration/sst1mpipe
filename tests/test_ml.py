@@ -161,7 +161,7 @@ def ctapipe_spectra():
 def test_irf_tools(models, dl1_files, tmp_path, ctapipe_spectra):
     """IRFs (cuts of the Crab paper: few events) of the DL2 of the models with the sst1mpipe IRF tools"""
     from astropy.table import QTable
-    from pyirf.spectral import CRAB_MAGIC_JHEAP2015, DAMPE_P_He_SPECTRUM
+    from pyirf.spectral import CRAB_MAGIC_JHEAP2015
 
     from sst1mpipe.resources import CONFIG_DIR
     from sst1mpipe.scripts.sst1mpipe_irf_tools import SST1MEventSelectionOptimizer, SST1MIrfTool
@@ -180,10 +180,11 @@ def test_irf_tools(models, dl1_files, tmp_path, ctapipe_spectra):
                f"--config={CONFIG_DIR / 'sst1mpipe_irf_paper_cuts.yaml'}"]
     argv = [*configs, "-g", str(dl2 / "gamma_point.dl2.h5"), "-p", str(dl2 / "proton_test.dl2.h5"),
             "-o", str(irf / "cuts.fits")]
-    assert run_tool(SST1MEventSelectionOptimizer(), argv=argv, raises=True) == 0
+    optimizer = SST1MEventSelectionOptimizer()
+    assert run_tool(optimizer, argv=argv, raises=True) == 0
     # spectra of the paper: Crab of MAGIC, protons + helium
-    assert ctapipe_spectra.SPECTRA[ctapipe_spectra.Spectra.CRAB_HEGRA] is CRAB_MAGIC_JHEAP2015
-    assert ctapipe_spectra.SPECTRA[ctapipe_spectra.Spectra.IRFDOC_PROTON_SPECTRUM] is DAMPE_P_He_SPECTRUM
+    assert optimizer.event_loaders["gammas"].target_spectrum is CRAB_MAGIC_JHEAP2015
+    assert optimizer.proton_target_spectrum == "DAMPE_P_HE_SPECTRUM"
     # one theta cut for all the energies (GlobalThetaPercentileCuts), gammaness cut per energy bin
     rad_max = QTable.read(irf / "cuts.fits", hdu="RAD_MAX")["cut"]
     assert len(rad_max) > 1 and np.all(rad_max == rad_max[0])
