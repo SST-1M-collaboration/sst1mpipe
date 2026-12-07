@@ -30,7 +30,7 @@ TrainEnergyRegressor:
       # stereo models (sst1mpipe --stereo): add
       # - HillasReconstructor_tel_impact_distance
       # - HillasReconstructor_h_max
-    FeatureGenerator:          # sst1mpipe.utils.add_features
+    FeatureGenerator:          # ctapipe FeatureGenerator
       features:
         - ["log_hillas_intensity", "log10(hillas_intensity)"]
         - ["hillas_wl", "hillas_width / hillas_length"]
