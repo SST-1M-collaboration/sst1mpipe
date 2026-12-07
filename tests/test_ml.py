@@ -154,7 +154,8 @@ def test_plot_irfs(models, dl1_files, tmp_path):
     from pyirf.spectral import CRAB_MAGIC_JHEAP2015
 
     from sst1mpipe.resources import CONFIG_DIR
-    from sst1mpipe.scripts.sst1mpipe_irf_tools import SST1MEventSelectionOptimizer, SST1MIrfTool
+    from sst1mpipe.scripts.compute_irf import SST1MIrfTool
+    from sst1mpipe.scripts.optimize_event_selection import SST1MEventSelectionOptimizer
     from sst1mpipe.scripts.sst1mpipe_plot_irfs_tool import main as plot_irfs
 
     directory, _ = models
