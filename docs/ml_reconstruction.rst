@@ -76,7 +76,7 @@ with ctaplot:
   (``CrossValidator.n_cross_validations``, 5 by default; written in ``<model name>_cv.h5`` in the
   plot directory if ``--cv-output`` is not given): energy resolution, bias and migration; gammaness
   and ROC curves; disp norm migration, resolution, bias and sign accuracy;
-- the same axis limits for all the figures (``sst1mpipe.reco.reco.LIMITS``: relative errors within
+- the same axis limits for all the figures (``sst1mpipe.visualization.utils.LIMITS``: relative errors within
   0.5), bias and resolution as the benchmarks of ctapipe (median and half of the 16-84 % interval of
   the relative error, energy bins with at least 10 events).
 

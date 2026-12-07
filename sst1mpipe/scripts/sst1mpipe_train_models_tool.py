@@ -1,6 +1,6 @@
 """
 Training of the ctapipe reconstructors with the ctapipe tools (same options and configuration). At
-the end, the plots of the trained models are made in ``plot_dir`` (`sst1mpipe.reco.reco`): feature
+the end, the plots of the trained models are made in ``plot_dir`` (`sst1mpipe.visualization.models`): feature
 importances, and performance per telescope from the cross validation of ctapipe.
 
 - ``sst1mpipe-train-energy-regressor``: ``ctapipe-train-energy-regressor``
@@ -17,7 +17,7 @@ from ctapipe.tools.train_disp_reconstructor import TrainDispReconstructor as Cta
 from ctapipe.tools.train_energy_regressor import TrainEnergyRegressor as CtapipeTrainEnergyRegressor
 from ctapipe.tools.train_particle_classifier import TrainParticleClassifier as CtapipeTrainParticleClassifier
 
-from sst1mpipe.reco import reco
+from sst1mpipe.visualization import models as model_plots
 
 __all__ = ["TrainEnergyRegressor", "TrainParticleClassifier", "TrainDispReconstructor"]
 
@@ -54,7 +54,7 @@ def plot_feature_importances(tool, model, subarray, title):
         f"tel{'_'.join(map(str, subarray.get_tel_ids_for_type(tel_type)))}": tel_model
         for tel_type, tel_model in model._models.items()
     }
-    return reco.plot_feature_importances(models, model.features, tool.plot_dir, PathlibPath(tool.output_path).stem,
+    return model_plots.plot_feature_importances(models, model.features, tool.plot_dir, PathlibPath(tool.output_path).stem,
                                           title=title)
 
 
@@ -100,7 +100,7 @@ class TrainEnergyRegressor(PlotsMixin, CtapipeTrainEnergyRegressor):
     name = "sst1mpipe-train-energy-regressor"
     aliases = {**CtapipeTrainEnergyRegressor.aliases, "plot-dir": "TrainEnergyRegressor.plot_dir"}
     plot_title = "Energy regressor"
-    plot_performance = staticmethod(reco.plot_energy_performance)
+    plot_performance = staticmethod(model_plots.plot_energy_performance)
     trained_model = property(lambda self: self.regressor)
     subarray_for_plots = property(lambda self: self.loader.subarray)
 
@@ -111,7 +111,7 @@ class TrainParticleClassifier(PlotsMixin, CtapipeTrainParticleClassifier):
     name = "sst1mpipe-train-particle-classifier"
     aliases = {**CtapipeTrainParticleClassifier.aliases, "plot-dir": "TrainParticleClassifier.plot_dir"}
     plot_title = "Particle classifier"
-    plot_performance = staticmethod(reco.plot_classifier_performance)
+    plot_performance = staticmethod(model_plots.plot_classifier_performance)
     trained_model = property(lambda self: self.classifier)
     subarray_for_plots = property(lambda self: self.signal_loader.subarray)
 
@@ -122,7 +122,7 @@ class TrainDispReconstructor(PlotsMixin, CtapipeTrainDispReconstructor):
     name = "sst1mpipe-train-disp-reconstructor"
     aliases = {**CtapipeTrainDispReconstructor.aliases, "plot-dir": "TrainDispReconstructor.plot_dir"}
     plot_title = "Disp reconstructor"
-    plot_performance = staticmethod(reco.plot_disp_performance)
+    plot_performance = staticmethod(model_plots.plot_disp_performance)
     trained_model = property(lambda self: self.models)
     subarray_for_plots = property(lambda self: self.loader.subarray)
 
