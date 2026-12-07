@@ -329,5 +329,5 @@ The derived features used by the models (``log_hillas_intensity``, ``hillas_wl``
 computed by the ctapipe ``FeatureGenerator`` configured in the ``sst1mpipe_train_*.yaml`` files, when the models
 are trained (``ctapipe-train-*``) and applied (``ctapipe-apply-models``); they are not written in the DL1 files.
 ``load_dl1_sst1m`` is only a helper to read the DL1 files in python, e.g. for the data quality and the
-night summary: it adds for convenience the same features and, for the observed data, ``local_time``, ``date``
+night summary: it adds for the observed data ``local_time``, ``date``
 and ``meanQ`` (mean charge of the pedestal images), and for the simulations the true parameters of the showers.

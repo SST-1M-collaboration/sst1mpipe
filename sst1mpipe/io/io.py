@@ -29,7 +29,6 @@ from sst1mpipe.resources import DATA_CONFIG_FILE, MC_CONFIG_FILES, PDE_CORRECTIO
 from sst1mpipe.utils.utils import (
     SIMULATION_OBSTIME,
     add_disp,
-    add_features,
     add_log_true_energy,
     add_miss,
     add_pointing_mc,
@@ -38,7 +37,6 @@ from sst1mpipe.utils.utils import (
     event_selection,
     get_tel_id,
     get_telescopes,
-    hillas_prefix,
     join_in_order,
     read_subarray,
     telescope_location,
@@ -173,8 +171,6 @@ def write_extra_parameters(
     for tel in telescopes:
 
         params = read_table(file, "/dl1/event/telescope/parameters/" + tel)
-        params = add_features(params)
-
         images = read_table(file, "/dl1/event/telescope/images/" + tel)
         params = add_timing_features(params, images)
 
@@ -282,16 +278,13 @@ def add_dl1_extra_parameters(events, input_file, tel):
     DL1 file, when they are not already in the table (DL1 files of the former sst1mpipe_r0_dl1,
     which wrote them in the file):
 
-    - ``log_hillas_intensity`` and ``hillas_wl`` (``camera_frame_`` prefix in the camera frame), always computed
-      (from the intensity scaled by load_dl1_sst1m)
     - ``equivalent_focal_length`` (m), from the subarray of the file
     - observed data: ``local_time`` (unix time of the trigger, s), ``date`` (date of the run:
       first 8 digits of the obs_id, e.g. 20260120) and ``meanQ`` (mean charge of the pedestal
       images of the chunk of pedestal events at the time of the event, in p.e., if the monitoring
       data are in the file)
     - simulations: the true parameters of the shower (/simulation/event/subarray/shower),
-      ``log_true_energy``, ``true_camera_x``/``true_camera_y``, the DISP parameters, ``miss`` (camera frame)
-      and ``true_tel_impact_distance``
+      ``log_true_energy`` and ``true_tel_impact_distance``
 
     Parameters
     ----------
@@ -309,7 +302,6 @@ def add_dl1_extra_parameters(events, input_file, tel):
     """
     tel_id = int(tel.split("_")[-1])
     subarray = SubarrayDescription.from_hdf(input_file)
-    events = add_features(events)
     if "equivalent_focal_length" not in events.keys():
         focal_length = subarray.tel[tel_id].optics.equivalent_focal_length.to(u.m)
         events["equivalent_focal_length"] = np.full(len(events), focal_length.value) * u.m
@@ -323,11 +315,6 @@ def add_dl1_extra_parameters(events, input_file, tel):
             events = join_in_order(events, read_table(input_file, SIMULATION_SHOWER_TABLE))
         if "log_true_energy" not in events.keys():
             events = add_log_true_energy(events)
-        if "disp_norm" not in events.keys() and hillas_prefix(events):
-            # true disp and miss of the camera frame parameters (DL1 in the camera frame)
-            # the camera coordinates do not depend on the location and time of the frame
-            events = add_disp(events, AltAz(location=subarray.reference_location))
-            events = add_miss(events)
         if "true_tel_impact_distance" not in events.keys():
             events = add_true_impact(events, input_file=input_file, tel=tel)
         return events
@@ -396,7 +383,7 @@ def load_dl1_sst1m(
     if scale_intensities:
         I_corr = float(config["NsbCalibrator"]["intensity_correction"][tel])
         logging.info('Intensity correction of %f applied on %s data.', I_corr, tel)
-        intensity = f'{hillas_prefix(events)}hillas_intensity'
+        intensity = 'hillas_intensity'
         events[intensity] = events[intensity] * I_corr
 
     # trigger time with ns precision, for the matching of the stereo events
