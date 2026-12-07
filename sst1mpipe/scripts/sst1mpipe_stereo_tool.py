@@ -191,20 +191,28 @@ class TelescopeEventReader:
         return self._cache.pop(key)
 
 
-def set_array_pointing(event):
+def compute_mean_array_pointing(altitudes, azimuths):
     """
-    Array pointing of an event (``event.monitoring.pointing``, needed by the HillasReconstructor):
-    the mean pointing of its telescopes (altitude, azimuth on the circle), NaN without pointing
+    Mean pointing of the telescopes: mean altitude, circular mean of the azimuths (in [0, 2 pi[),
+    of the telescopes with a finite pointing.
+
+    Parameters
+    ----------
+    altitudes, azimuths : astropy.units.Quantity
+        Pointing of each telescope (angles).
+
+    Returns
+    -------
+    tuple of astropy.units.Quantity
+        Mean altitude and azimuth (rad), NaN if no telescope has a finite pointing.
     """
-    pointings = [monitoring.pointing for monitoring in event.monitoring.tel.values()]
-    alt = u.Quantity([u.Quantity(p.altitude, u.rad) for p in pointings]).to_value(u.rad)
-    az = u.Quantity([u.Quantity(p.azimuth, u.rad) for p in pointings]).to_value(u.rad)
+    alt = u.Quantity(altitudes, u.rad).value
+    az = u.Quantity(azimuths, u.rad).value
     finite = np.isfinite(alt) & np.isfinite(az)
     if not np.any(finite):
-        return
-    event.monitoring.pointing.array_altitude = u.Quantity(np.mean(alt[finite]), u.rad)
-    event.monitoring.pointing.array_azimuth = u.Quantity(
-        np.arctan2(np.mean(np.sin(az[finite])), np.mean(np.cos(az[finite]))) % (2 * np.pi), u.rad)
+        return np.nan * u.rad, np.nan * u.rad
+    mean_az = np.arctan2(np.mean(np.sin(az[finite])), np.mean(np.cos(az[finite]))) % (2 * np.pi)
+    return u.Quantity(np.mean(alt[finite]), u.rad), u.Quantity(mean_az, u.rad)
 
 
 class StereoTool(Tool):
@@ -441,14 +449,16 @@ class StereoTool(Tool):
 
     def reconstruct_geometry(self, event):
         """
-        Geometry of the shower (ShowerProcessor), with the array pointing of `set_array_pointing`;
+        Geometry of the shower (ShowerProcessor), with the array pointing (`compute_mean_array_pointing`);
         invalid if a telescope has no pointing (e.g. event out of the time range of its monitoring data)
         """
-        set_array_pointing(event)
-        self.shower_processor(event)
         pointings = [monitoring.pointing for monitoring in event.monitoring.tel.values()]
-        if not all(np.isfinite(u.Quantity(p.altitude).value) and np.isfinite(u.Quantity(p.azimuth).value)
-                   for p in pointings):
+        altitudes = u.Quantity([u.Quantity(p.altitude, u.rad) for p in pointings])
+        azimuths = u.Quantity([u.Quantity(p.azimuth, u.rad) for p in pointings])
+        array_pointing = event.monitoring.pointing
+        array_pointing.array_altitude, array_pointing.array_azimuth = compute_mean_array_pointing(altitudes, azimuths)
+        self.shower_processor(event)
+        if not np.all(np.isfinite(altitudes) & np.isfinite(azimuths)):
             for geometry in event.dl2.stereo.geometry.values():
                 geometry.is_valid = False
 

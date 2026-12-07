@@ -303,7 +303,7 @@ The events, the pointing tables, the statistics of the images of the pedestal ev
 scheduling and observation blocks of the runs are merged. The statistics of the ADC samples
 (``/r0/monitoring``) and ``/dl1/info`` are not: they stay in the monitoring and DL1 files of the runs.
 ``--no-dl1-images`` merges the files without the images. The simulated DL1 files are merged in the same
-way (``sst1mpipe_merge_hdf5`` for a directory of MC files).
+way (``sst1mpipe-merge``, the ctapipe-merge of sst1mpipe, with ``--obs-id-offset`` to merge simulations of several zenith angles, which have the same obs_ids).
 
 
 Reading the outputs
@@ -312,21 +312,21 @@ Reading the outputs
 .. code-block:: python
 
     from ctapipe.io import HDF5EventSource, TableLoader
-    from sst1mpipe.io import load_dl1_sst1m, load_dl1_pedestals, load_r0_pedestals
+    from sst1mpipe.io import load_dl1_sst1m, load_r0_pedestals
 
     # DL1 parameters with the pointing and the trigger time of the events
     events = load_dl1_sst1m("SST1M1_20260120_1179_W1.dl1.h5", tel="tel_021")
 
-    # statistics of the pedestal events of the run
-    images = load_dl1_pedestals("SST1M1_20260120_1179_W1.dl1.h5", tel="tel_021")
+    # statistics of the pedestal waveforms of the run
     samples = load_r0_pedestals("SST1M1_20260120_1179.monitoring.h5", tel="tel_021")
 
     # ctapipe readers: the pointing of the events is interpolated from the pointing table
     with TableLoader("SST1M1_20260120_1179_W1.dl1.h5") as loader:
         table = loader.read_telescope_events([21], dl1_parameters=True, pointing=True)
 
-``load_dl1_sst1m`` adds the parameters of the analysis which are not computed by ctapipe
-(``add_dl1_extra_parameters``): ``log_hillas_intensity``, ``hillas_wl`` (``camera_frame_`` prefix for the camera frame),
-``equivalent_focal_length``; for the observed data ``local_time``, ``date`` and ``meanQ`` (mean charge
-of the pedestal images); for the simulations the true parameters of the showers, ``log_true_energy``,
-the DISP parameters, ``miss`` and ``true_tel_impact_distance``. They are not written in the DL1 files.
+The derived features used by the models (``log_hillas_intensity``, ``hillas_wl``, ``cos_zenith``, ...) are
+computed by the ctapipe ``FeatureGenerator`` configured in the ``sst1mpipe_train_*.yaml`` files, when the models
+are trained (``ctapipe-train-*``) and applied (``ctapipe-apply-models``); they are not written in the DL1 files.
+``load_dl1_sst1m`` is only a helper to read the DL1 files in python, e.g. for the data quality and the
+night summary: it adds for the observed data ``local_time``, ``date``
+and ``meanQ`` (mean charge of the pedestal images), and for the simulations the true parameters of the showers.
