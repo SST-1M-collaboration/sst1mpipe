@@ -66,11 +66,11 @@ def plot_energy_performance(cv_tables, prefix, directory, stem):
         paths.append(save(fig, directory / f"{stem}_{label}_bias.png", f"Energy bias, {label}"))
 
         fig, ax = figure()
-        edges = np.geomspace(*LIMITS["migration"], 61)
+        edges = np.geomspace(*LIMITS["energy"], 61)
         counts, _, _ = np.histogram2d(true.to_value(u.TeV), reco.to_value(u.TeV), bins=[edges, edges])
         mesh = ax.pcolormesh(edges, edges, np.ma.masked_equal(counts.T, 0), cmap="Blues")
-        ax.plot(LIMITS["migration"], LIMITS["migration"], color=MUTED, lw=1, ls="--")
-        ax.set(xscale="log", yscale="log", xlim=LIMITS["migration"], ylim=LIMITS["migration"],
+        ax.plot(LIMITS["energy"], LIMITS["energy"], color=MUTED, lw=1, ls="--")
+        ax.set(xscale="log", yscale="log", xlim=LIMITS["energy"], ylim=LIMITS["energy"],
                xlabel="true energy (TeV)", ylabel="reconstructed energy (TeV)")
         fig.colorbar(mesh, ax=ax, label="events")
         paths.append(save(fig, directory / f"{stem}_{label}_migration.png", f"Energy migration, {label}"))

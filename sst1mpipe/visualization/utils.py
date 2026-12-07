@@ -30,7 +30,6 @@ LIMITS = {
     "energy": (0.1, 1000),  # TeV
     "bias": (-0.5, 0.5),  # relative
     "resolution": (0, 0.5),  # relative
-    "migration": (0.1, 1000),  # TeV, reconstructed vs true energy
     "disp": (0, 4),  # deg
     "fraction": (0, 1.02),
 }
