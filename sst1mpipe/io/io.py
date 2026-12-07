@@ -9,13 +9,13 @@ import astropy.units as u
 import numpy as np
 import pandas as pd
 import tables
-from astropy.coordinates import AltAz, SkyCoord
+from astropy.coordinates import SkyCoord
 from astropy.io import fits
 from astropy.io.misc.hdf5 import read_table_hdf5
 from astropy.table import Table, join, vstack
 from astropy.time import Time
 from ctapipe.instrument import SubarrayDescription
-from ctapipe.io import HDF5Merger, read_table, write_table
+from ctapipe.io import HDF5Merger, read_table
 from ctapipe.io.hdf5dataformat import DL1_SKY_PEDESTAL_IMAGE_GROUP
 from ctapipe.monitoring.interpolation import PointingInterpolator
 from gammapy.data import DataStore
@@ -23,25 +23,17 @@ from pyirf.cuts import evaluate_binned_cut
 from traitlets.config import Config
 
 import sst1mpipe
-from sst1mpipe.io.containers import DL1_info, DL2_info
+from sst1mpipe.io.containers import DL1_info
 from sst1mpipe.monitoring import last_chunk_index
 from sst1mpipe.resources import DATA_CONFIG_FILE, MC_CONFIG_FILES, PDE_CORRECTION_FACTORS_FILE
 from sst1mpipe.utils.utils import (
-    SIMULATION_OBSTIME,
-    add_disp,
-    add_features,
     add_log_true_energy,
-    add_miss,
     add_pointing_mc,
-    add_timing_features,
     add_true_impact,
     event_selection,
-    get_finite,
     get_tel_id,
     get_telescopes,
     join_in_order,
-    read_subarray,
-    telescope_location,
     stereo_var_cuts,
 )
 
@@ -118,33 +110,6 @@ def check_outdir(outdir):
                 Should not be an issue.")
 
 
-def write_dl2(
-        dl2_table, output_file=None, telescope=None,
-        config=None, mode='w'):
-    """
-    Helper function to write DL2 file
-
-    Parameters
-    ----------
-    dl2_table: pandas.DataFrame
-    output_file: string
-    telescope: string
-    config: dict
-    mode: string
-
-    Returns
-    -------
-
-    """
-
-    write_dl2_table(
-        dl2_table, output_file=output_file,
-        table_path='/dl2/event/telescope/parameters',
-        table_name=telescope, config=config,
-        mode=mode
-        )
-
-
 def write_photon_list(
         pl_table, output_file=None, telescope=None,
         config=None, subarray=None):
@@ -173,78 +138,6 @@ def write_photon_list(
         )
     if subarray is not None:
         subarray.to_hdf(output_file)
-
-
-def write_extra_parameters(
-        file, config=None, ismc=True, meanQ=None):
-    """
-    Opens the output DL1 file and adds some extra parameters
-    to the DL1 table.
-
-    Parameters
-    ----------
-    file: string
-        Path to the output DL1 file
-    config: dict
-    ismc: bool
-    meanQ: numpy.ndarray
-        Mean charge from pedestal events
-
-    Returns
-    -------
-
-    """
-
-    telescopes = get_telescopes(file)
-
-    for tel in telescopes:
-
-        params = read_table(file, "/dl1/event/telescope/parameters/" + tel)
-        params = add_features(params)
-
-        images = read_table(file, "/dl1/event/telescope/images/" + tel)
-        params = add_timing_features(params, images)
-
-        if ismc:
-            params = add_pointing_mc(params, input_file=file, tel=tel)
-            simulation = read_table(file, "/simulation/event/subarray/shower")
-            merged_table = join(params, simulation, keys=['obs_id', 'event_id'])
-            configuration = read_table(file, "/configuration/instrument/telescope/optics")
-            merged_table['equivalent_focal_length'] = configuration['equivalent_focal_length'] * np.ones(len(merged_table))
-            location = telescope_location(read_subarray(file), tel)
-            merged_table = add_disp(merged_table, AltAz(location=location, obstime=SIMULATION_OBSTIME))
-            merged_table = add_miss(merged_table)
-            merged_table = add_true_impact(merged_table, input_file=file, tel=tel)
-            merged_table = add_log_true_energy(merged_table)
-
-        else:
-
-            params["equivalent_focal_length"] = float(config['telescope_equivalent_focal_length'][tel])
-
-            # Adding date
-            merged_table = params.copy()
-            date = int(file.split('/')[-1].split('_')[1])
-            merged_table['date'] = date
-
-            # adding trigger time
-            trigger = read_table(file, path='dl1/event/subarray/trigger')
-
-            # this is in seconds with numerical precision not enough for real stereo
-            # Interestingly, this is most likely in UTC, i.e. local_time value stored in DL1 files
-            # is by 37 sec smaller than white rabbit time
-            merged_table['local_time'] = trigger['time'].unix
-
-            #write mean charge from pedestal events to be used as NSB proxy for RF decision in DL1->DL2
-            if meanQ is not None:
-                meanQ = Table(data=meanQ, names=['obs_id', 'event_id', 'meanQ'], dtype=('i8', 'i8', 'f8'))
-                merged_table = join(merged_table, meanQ, keys=['obs_id', 'event_id'])
-
-        # Only combination of both overwrite and append works like expected, i.e. overwrite only telescope parameters and the rest
-        # of the DL1 file remains the same
-        # NOTE: Unfortunately, we cannot store units with serialize_meta, because these are stored somehow weirdly as a new table and ctapipe merge tool
-        # then cannot merge the files and raise error...
-        merged_table.write(file, path='/dl1/event/telescope/parameters/'+tel, overwrite=True, append=True) #, serialize_meta=True)
-
 
 
 def read_trigger_time(input_file, tel):
@@ -310,16 +203,13 @@ def add_dl1_extra_parameters(events, input_file, tel):
     DL1 file, when they are not already in the table (DL1 files of the former sst1mpipe_r0_dl1,
     which wrote them in the file):
 
-    - ``log_camera_frame_hillas_intensity`` and ``camera_frame_hillas_wl``, always computed
-      (from the intensity scaled by load_dl1_sst1m)
     - ``equivalent_focal_length`` (m), from the subarray of the file
     - observed data: ``local_time`` (unix time of the trigger, s), ``date`` (date of the run:
       first 8 digits of the obs_id, e.g. 20260120) and ``meanQ`` (mean charge of the pedestal
       images of the chunk of pedestal events at the time of the event, in p.e., if the monitoring
       data are in the file)
     - simulations: the true parameters of the shower (/simulation/event/subarray/shower),
-      ``log_true_energy``, ``true_camera_x``/``true_camera_y``, the DISP parameters, ``miss``
-      and ``true_tel_impact_distance``
+      ``log_true_energy`` and ``true_tel_impact_distance``
 
     Parameters
     ----------
@@ -337,7 +227,6 @@ def add_dl1_extra_parameters(events, input_file, tel):
     """
     tel_id = int(tel.split("_")[-1])
     subarray = SubarrayDescription.from_hdf(input_file)
-    events = add_features(events)
     if "equivalent_focal_length" not in events.keys():
         focal_length = subarray.tel[tel_id].optics.equivalent_focal_length.to(u.m)
         events["equivalent_focal_length"] = np.full(len(events), focal_length.value) * u.m
@@ -351,10 +240,6 @@ def add_dl1_extra_parameters(events, input_file, tel):
             events = join_in_order(events, read_table(input_file, SIMULATION_SHOWER_TABLE))
         if "log_true_energy" not in events.keys():
             events = add_log_true_energy(events)
-        if "disp_norm" not in events.keys():
-            # the camera coordinates do not depend on the location and time of the frame
-            events = add_disp(events, AltAz(location=subarray.reference_location))
-            events = add_miss(events)
         if "true_tel_impact_distance" not in events.keys():
             events = add_true_impact(events, input_file=input_file, tel=tel)
         return events
@@ -385,7 +270,7 @@ def pedestal_mean_charge(input_file, tel, times):
 
 def load_dl1_sst1m(
         input_file, tel=None, config=None,
-        table='astropy', check_finite=False,
+        table='astropy',
         stereo=False, quality_cuts=False, scale_intensities=False):
     """
     Reads DL1 table from the input HDF file.
@@ -400,9 +285,6 @@ def load_dl1_sst1m(
     table: string
         Type of the output table: \'astropy\'
         or \'pandas\'
-    check_finite: bool
-        If True finite check of RF features is
-        performed.
     stereo: bool
         If True, extra columns with geometricaly reconstructed
         stereo quantities are added to the output table
@@ -426,7 +308,8 @@ def load_dl1_sst1m(
     if scale_intensities:
         I_corr = float(config["NsbCalibrator"]["intensity_correction"][tel])
         logging.info('Intensity correction of %f applied on %s data.', I_corr, tel)
-        events['camera_frame_hillas_intensity'] = events['camera_frame_hillas_intensity'] * I_corr
+        intensity = 'hillas_intensity'
+        events[intensity] = events[intensity] * I_corr
 
     # trigger time with ns precision, for the matching of the stereo events
     trigger_time = read_trigger_time(input_file, tel)
@@ -470,10 +353,6 @@ def load_dl1_sst1m(
     if quality_cuts & (config is not None):
         logging.info('Performing event selection.')
         events = event_selection(events, config=config)
-
-    if check_finite & (config is not None):
-        logging.info('Performing finite check.')
-        events = get_finite(events, config=config, stereo=stereo)
 
 
     if stereo:
@@ -778,27 +657,6 @@ def load_pedestals(input_file, group, tel=None):
     return vstack(pedestal_tables)
 
 
-def load_dl1_pedestals(input_file, tel=None):
-
-    """
-    Reads the statistics of the calibrated images (p.e.) of the
-    pedestal events from the input HDF DL1 file.
-
-    Parameters
-    ----------
-    input_file: string
-        Path
-    tel: string
-        e.g. \'tel_021\', all the telescopes if None
-
-    Returns
-    -------
-    pedestals: astropy.table.Table
-
-    """
-    return load_pedestals(input_file, DL1_PEDESTAL_GROUP, tel=tel)
-
-
 def load_r0_pedestals(input_file, tel=None):
 
     """
@@ -818,106 +676,6 @@ def load_r0_pedestals(input_file, tel=None):
 
     """
     return load_pedestals(input_file, R0_PEDESTAL_GROUP, tel=tel)
-
-
-def write_pedestals(input_file, pedestal_table=None, group=DL1_PEDESTAL_GROUP):
-
-    """
-    Write the tables of statistics of the pedestal events (see `load_pedestals`)
-    into another DL1 file. Typical usecase is to propagate
-    pedestals from mono DL1 to stereo DL1.
-
-    Parameters
-    ----------
-    input_file: string
-        Path
-
-    pedestal_table: astropy.table.Table
-        with the column tel_id
-
-    group: string
-        R0_PEDESTAL_GROUP or DL1_PEDESTAL_GROUP
-
-    """
-
-    try:
-        for tel_id in np.unique(pedestal_table["tel_id"]):
-            table = pedestal_table[pedestal_table["tel_id"] == tel_id]
-            table.remove_column("tel_id")
-            write_table(table, input_file, f"{group}/tel_{tel_id:03d}", append=True)
-    except Exception:
-        logging.warning('Writing pedestals into the file failed!')
-
-
-def write_dl1_pedestals(input_file, pedestal_table=None):
-    write_pedestals(input_file, pedestal_table=pedestal_table, group=DL1_PEDESTAL_GROUP)
-
-
-def write_r0_pedestals(input_file, pedestal_table=None):
-    write_pedestals(input_file, pedestal_table=pedestal_table, group=R0_PEDESTAL_GROUP)
-
-
-def load_extra_table(input_file, key=None, remove_column=None):
-
-    table = read_table(input_file, key)
-    if remove_column in table.keys():
-        table.remove_column(remove_column)
-    table_pd = table.to_pandas()
-
-    return table_pd
-
-
-def write_dl2_table(
-        dl2, output_file=None, table_path=None,
-        table_name=None, config=None, mode='a'):
-    """
-    Opens the HDF file and writes DL2 table
-
-    Parameters
-    ----------
-    dl2: pandas.DataFrame
-    output_file: string
-    table_path: string
-    table_name: string
-    config: dict
-    mode: string
-
-    Returns
-    -------
-
-    """
-
-    for key in dl2.keys():
-
-        if dl2[key].dtypes is object:
-            logging.info('Removing key: %s, with content: %s', key, str(dl2[key].iloc[0]))
-            logging.info('Because object saving is not supported in table')
-            del dl2[key]
-            continue
-
-        # converting datatime columns in UNIX time in [ns]
-        if dl2[key].dtypes == np.dtype('datetime64[ns]'):
-            dl2[key] = dl2[key].astype('int')
-
-    logging.info('Writing DL2 in %s', output_file)
-
-    with tables.open_file(output_file, mode=mode) as f:
-
-        full_node_path = f"{table_path}/{table_name}"
-        if full_node_path in f:
-            logging.info("Removing existing node %s", full_node_path)
-            f.remove_node(table_path, name=table_name, recursive=True)
-
-        logging.info("Creating new node %s", full_node_path)
-        t = f.create_table(
-            table_path,
-            table_name,
-            dl2.to_records(index=False),
-            createparents=True,
-        )
-
-        if config:
-            t.attrs["config"] = config
 
 
 def write_pl_table(
@@ -1053,36 +811,6 @@ def load_drive_data(file):
     merge_data['date'] = [datetime.fromtimestamp(float(k/1000)) for k in merge_data['TIMESTAMP']]
     hdul.close()
     return merge_data
-
-
-def write_dl2_info(dl2_file, rfs_used=None):
-    """
-    Stores info tab with RF used and sst1mpipe
-    version in the DL2 file. These are necesary
-    for DL3 production.
-
-    Parameters
-    ----------
-    dl2_file: string
-    rfs_used: string
-
-    Returns
-    -------
-
-    """
-
-    with tables.open_file(dl2_file, mode='a') as file:
-
-        table = file.create_table(
-            '/dl2',
-            'info',
-            DL2_info,
-            "DL2 production info"
-        )
-        info = table.row
-        info['sst1mpipe_version'] = sst1mpipe.__version__
-        info['RF_used'] = rfs_used
-        info.append()
 
 
 def write_dl1_info(dl1_file, info):
