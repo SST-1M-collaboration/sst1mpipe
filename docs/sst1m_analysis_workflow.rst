@@ -343,8 +343,13 @@ scripts of ``scripts/reference``), with the quantities published only:
 - ``crab_paper_2025/<mode>/ze<zenith>``: the SST-1M Crab paper (arXiv:2506.01733), ``tel1`` and
   ``stereo`` at ``ze30``, ``ze50`` (energy bias and resolution, angular
   resolution, sensitivity), ``tel1``, ``tel2``, ``stereo`` at ``ze20`` (effective area)
-- sensitivity of other instruments: ``lhaaso_1yr``, ``hawc_1yr``, ``veritas_50h``, ``hess_50h``,
-  ``astri_50h``
+- ``ctao_prod5/<site>/ze<zenith>``: the official CTAO prod5 v0.1 performance (https://doi.org/10.5281/zenodo.5499840),
+  ``north`` and ``south`` (Alpha configurations, average azimuth, 50 h) at ``ze20``, ``ze40``, ``ze60``:
+  sensitivity, effective area and angular resolution
+- sensitivity of other instruments, read on the figures of their publications: ``lhaaso_1yr``,
+  ``hawc_1yr``, ``veritas_50h``, ``hess_50h``, ``astri_50h``
+
+.. image:: _static/irf/reference_sensitivities.png
 
 .. code-block:: console
 
