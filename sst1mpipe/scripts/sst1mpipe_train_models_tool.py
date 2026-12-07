@@ -48,8 +48,12 @@ def cross_validation_per_telescope(cross_validator, subarray):
     return tables
 
 
-class PlotsMixin(Tool):
-    """``plot_dir`` option, and the plots made after the training without ever losing the model"""
+class TrainingWithModelPlots(Tool):
+    """
+    Base class of the sst1mpipe training tools: adds to a ctapipe training tool the ``plot_dir``
+    option and the plots of the trained model (feature importances, cross validation performance),
+    made after the training without ever losing the model
+    """
 
     plot_dir = Path(default_value=None, allow_none=True, file_ok=False, help=PLOT_DIR_HELP).tag(config=True)
 
@@ -90,7 +94,7 @@ class PlotsMixin(Tool):
         return paths
 
 
-class TrainEnergyRegressor(PlotsMixin, CtapipeTrainEnergyRegressor):
+class TrainEnergyRegressor(TrainingWithModelPlots, CtapipeTrainEnergyRegressor):
     """``ctapipe-train-energy-regressor`` with plots: feature importances, energy resolution, bias, migration"""
 
     name = "sst1mpipe-train-energy-regressor"
@@ -101,7 +105,7 @@ class TrainEnergyRegressor(PlotsMixin, CtapipeTrainEnergyRegressor):
     subarray_for_plots = property(lambda self: self.loader.subarray)
 
 
-class TrainParticleClassifier(PlotsMixin, CtapipeTrainParticleClassifier):
+class TrainParticleClassifier(TrainingWithModelPlots, CtapipeTrainParticleClassifier):
     """``ctapipe-train-particle-classifier`` with plots: feature importances, gammaness, ROC curves"""
 
     name = "sst1mpipe-train-particle-classifier"
@@ -112,7 +116,7 @@ class TrainParticleClassifier(PlotsMixin, CtapipeTrainParticleClassifier):
     subarray_for_plots = property(lambda self: self.signal_loader.subarray)
 
 
-class TrainDispReconstructor(PlotsMixin, CtapipeTrainDispReconstructor):
+class TrainDispReconstructor(TrainingWithModelPlots, CtapipeTrainDispReconstructor):
     """``ctapipe-train-disp-reconstructor`` with plots: feature importances, disp norm, sign accuracy"""
 
     name = "sst1mpipe-train-disp-reconstructor"
