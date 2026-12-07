@@ -108,7 +108,6 @@ sst1mpipe = [
 sst1mpipe = ["resources/test_data/**"]
 
 [project.scripts]
-sst1mpipe_dl1_dl2 = "sst1mpipe.scripts.sst1mpipe_dl1_dl2:main"
 sst1mpipe_data_get_photon_list = "sst1mpipe.scripts.sst1mpipe_data_get_photon_list:main"
 sst1mpipe_data_dl2_dl3 = "sst1mpipe.scripts.sst1mpipe_data_dl2_dl3:main"
 sst1mpipe_mc_performance = "sst1mpipe.scripts.sst1mpipe_mc_performance:main"

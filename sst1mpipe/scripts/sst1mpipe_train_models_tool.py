@@ -10,6 +10,7 @@ importances, and performance per telescope from the cross validation of ctapipe.
 from pathlib import Path as PathlibPath
 
 import numpy as np
+from ctapipe.core import Tool
 from ctapipe.core.traits import Path
 from ctapipe.io import read_table
 from ctapipe.tools.train_disp_reconstructor import TrainDispReconstructor as CtapipeTrainDispReconstructor
@@ -69,68 +70,65 @@ def plot_feature_importances(tool, model, subarray, title):
                                           title=title)
 
 
-class TrainEnergyRegressor(CtapipeTrainEnergyRegressor):
+class PlotsMixin(Tool):
+    """``plot_dir`` option, and the plots made after the training without ever losing the model"""
+
+    plot_dir = Path(default_value=None, allow_none=True, file_ok=False, help=PLOT_DIR_HELP).tag(config=True)
+
+    def setup(self):
+        setup_plots(self)
+        super().setup()
+
+    def finish(self):
+        # the model is written by super().finish(): a failure of the plots must not lose hours of training
+        try:
+            self.plots = self.make_plots(self.trained_model)
+        except Exception:
+            self.log.exception("Plots of the model failed, the model is still written")
+            self.plots = []
+        super().finish()
+
+    def make_plots(self, model):
+        subarray = self.subarray_for_plots
+        stem = PathlibPath(self.output_path).stem
+        paths = plot_feature_importances(self, model, subarray, f"{self.plot_title}: feature importances")
+        cv = cross_validation_per_telescope(self.cross_validate, subarray)
+        if cv:
+            paths += self.plot_performance(cv, model.prefix, self.plot_dir, stem)
+        return paths
+
+
+class TrainEnergyRegressor(PlotsMixin, CtapipeTrainEnergyRegressor):
     """``ctapipe-train-energy-regressor`` with plots: feature importances, energy resolution, bias, migration"""
 
     name = "sst1mpipe-train-energy-regressor"
-    plot_dir = Path(default_value=None, allow_none=True, file_ok=False, help=PLOT_DIR_HELP).tag(config=True)
     aliases = {**CtapipeTrainEnergyRegressor.aliases, "plot-dir": "TrainEnergyRegressor.plot_dir"}
-
-    def setup(self):
-        setup_plots(self)
-        super().setup()
-
-    def finish(self):
-        subarray = self.loader.subarray
-        self.plots = plot_feature_importances(self, self.regressor, subarray, "Energy regressor: feature importances")
-        cv = cross_validation_per_telescope(self.cross_validate, subarray)
-        if cv:
-            self.plots += plots.plot_energy_performance(
-                cv, self.regressor.prefix, self.plot_dir, PathlibPath(self.output_path).stem)
-        super().finish()
+    plot_title = "Energy regressor"
+    plot_performance = staticmethod(plots.plot_energy_performance)
+    trained_model = property(lambda self: self.regressor)
+    subarray_for_plots = property(lambda self: self.loader.subarray)
 
 
-class TrainParticleClassifier(CtapipeTrainParticleClassifier):
+class TrainParticleClassifier(PlotsMixin, CtapipeTrainParticleClassifier):
     """``ctapipe-train-particle-classifier`` with plots: feature importances, gammaness, ROC curves"""
 
     name = "sst1mpipe-train-particle-classifier"
-    plot_dir = Path(default_value=None, allow_none=True, file_ok=False, help=PLOT_DIR_HELP).tag(config=True)
     aliases = {**CtapipeTrainParticleClassifier.aliases, "plot-dir": "TrainParticleClassifier.plot_dir"}
-
-    def setup(self):
-        setup_plots(self)
-        super().setup()
-
-    def finish(self):
-        subarray = self.signal_loader.subarray
-        self.plots = plot_feature_importances(self, self.classifier, subarray,
-                                              "Particle classifier: feature importances")
-        cv = cross_validation_per_telescope(self.cross_validate, subarray)
-        if cv:
-            self.plots += plots.plot_classifier_performance(
-                cv, self.classifier.prefix, self.plot_dir, PathlibPath(self.output_path).stem)
-        super().finish()
+    plot_title = "Particle classifier"
+    plot_performance = staticmethod(plots.plot_classifier_performance)
+    trained_model = property(lambda self: self.classifier)
+    subarray_for_plots = property(lambda self: self.signal_loader.subarray)
 
 
-class TrainDispReconstructor(CtapipeTrainDispReconstructor):
+class TrainDispReconstructor(PlotsMixin, CtapipeTrainDispReconstructor):
     """``ctapipe-train-disp-reconstructor`` with plots: feature importances, disp norm, sign accuracy"""
 
     name = "sst1mpipe-train-disp-reconstructor"
-    plot_dir = Path(default_value=None, allow_none=True, file_ok=False, help=PLOT_DIR_HELP).tag(config=True)
     aliases = {**CtapipeTrainDispReconstructor.aliases, "plot-dir": "TrainDispReconstructor.plot_dir"}
-
-    def setup(self):
-        setup_plots(self)
-        super().setup()
-
-    def finish(self):
-        subarray = self.loader.subarray
-        self.plots = plot_feature_importances(self, self.models, subarray, "Disp reconstructor: feature importances")
-        cv = cross_validation_per_telescope(self.cross_validate, subarray)
-        if cv:
-            self.plots += plots.plot_disp_performance(
-                cv, self.models.prefix, self.plot_dir, PathlibPath(self.output_path).stem)
-        super().finish()
+    plot_title = "Disp reconstructor"
+    plot_performance = staticmethod(plots.plot_disp_performance)
+    trained_model = property(lambda self: self.models)
+    subarray_for_plots = property(lambda self: self.loader.subarray)
 
 
 def main_energy_regressor():

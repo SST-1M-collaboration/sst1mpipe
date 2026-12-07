@@ -56,7 +56,9 @@ Two sets of models, as in the SST-1M Crab paper:
 
 - **mono models** (``sst1mpipe_train_<model>.yaml``): the image parameters only, for the analysis of
   one telescope;
-- **stereo models** (``sst1mpipe_train_<model>_stereo.yaml``, ``sst1mpipe.resources.STEREO_TRAIN_CONFIG_FILES``):
+- **stereo models** (``sst1mpipe_train_stereo.yaml``, ``sst1mpipe.resources.STEREO_TRAIN_CONFIG_FILE``,
+  given after the mono configuration: ``--config sst1mpipe_train_<model>.yaml --config sst1mpipe_train_stereo.yaml``,
+  it replaces the features and the quality criteria, the random forests are those of the mono configuration):
   in addition the stereo parameters of the HillasReconstructor, ``HillasReconstructor_tel_impact_distance``
   (impact distance of the telescope) and ``HillasReconstructor_h_max`` (height of the shower maximum),
   for the energy, the gammaness, and the disp norm and sign. They are trained on the events reconstructed

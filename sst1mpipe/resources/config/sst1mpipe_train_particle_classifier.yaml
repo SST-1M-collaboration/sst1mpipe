@@ -28,7 +28,7 @@ TrainParticleClassifier:
       - hillas_fov_lon
       - hillas_fov_lat
       - cos_zenith             # pointing of the telescope (models of all the zenith angles)
-      # stereo models: add HillasReconstructor_tel_impact_distance and HillasReconstructor_h_max
+      # stereo models: --config sst1mpipe_train_stereo.yaml after this file
       # with the reconstructed energy / disp as features (as sst1mpipe with log_reco_energy): apply the
       # energy and disp models to the classifier training files first (ctapipe-apply-models), then add
       # - log_reco_energy      (with ["log_reco_energy", "log10(RandomForestRegressor_tel_energy)"] below)
