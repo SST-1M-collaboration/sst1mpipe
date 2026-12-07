@@ -11,7 +11,7 @@ modes tel1, tel2, stereo).
 performance with ``ref:<directory>`` (in `sst1mpipe.performance.irf_plots.REFERENCE_DIRECTORY`):
 the SST-1M Crab paper (arXiv:2506.01733), ``crab_paper_2025/<mode>/ze<zenith>``: tel1, stereo
 at ze30, ze50 (energy bias and resolution, angular resolution, sensitivity), tel1, tel2, stereo
-at ze20 (effective area); the sensitivity of ``lhaaso_1yr``, ``hawc_1yr``, ``veritas_50h``,
+at ze20 (effective area); CTAO prod5, ``ctao_prod5/<north|south>/ze<20|40|60>``; the sensitivity of ``lhaaso_1yr``, ``hawc_1yr``, ``veritas_50h``,
 ``hess_50h``, ``astri_50h``
 
     sst1mpipe-plot-irfs --irf stereo=irf/paper/stereo/ze20 \\
