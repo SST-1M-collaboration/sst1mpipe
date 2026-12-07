@@ -62,20 +62,40 @@ def save(fig, path, title):
     return path
 
 
-def bias_resolution(true, reco, energy, bins=ENERGY_BINS, min_events=10):
+def bias_resolution(true, reco, energy, bins=ENERGY_BINS, min_events=10, quantiles=(16, 50, 84)):
     """
-    Bias (median) and resolution (half of the 16-84 % interval) of the relative error
-    ``reco / true - 1`` per energy bin, as the benchmarks of pyirf / ctapipe; NaN with fewer than
-    ``min_events`` events
+    Bias and resolution of the relative error ``reco / true - 1`` per bin of ``energy``, NaN with
+    fewer than ``min_events`` events.
+
+    With the default ``quantiles`` (16, 50, 84 %), bias = median and resolution = half of the
+    16-84 % inter-quantile distance (the 68 % containment, percentile equivalent of the standard
+    deviation), as in pyirf (``pyirf.benchmarks.energy_bias_resolution`` with ``bias_function=np.nanmedian``
+    and ``resolution_function=inter_quantile_distance``, used by ``ctapipe-compute-irf``).
+    pyirf is not called directly: it bins the events in the energy it measures (``true_energy``
+    or ``reco_energy``), while the disp bias and resolution are binned in true energy.
+
+    Parameters
+    ----------
+    true, reco: array-like
+        True and reconstructed values (energy, disp norm)
+    energy: astropy.units.Quantity
+        Energy of the events for the binning (true energy)
+    bins: astropy.units.Quantity
+        Energy bin edges
+    min_events: int
+        Minimum number of events per bin
+    quantiles: tuple of 3 floats
+        Lower, middle and upper quantiles (%): bias = middle, resolution = (upper - lower) / 2
     """
+    lower, middle, upper = quantiles
     error = np.asarray(reco / true - 1, dtype=float)
     index = np.digitize(energy.to_value(u.TeV), bins.to_value(u.TeV)) - 1
     bias, resolution = np.full(len(bins) - 1, np.nan), np.full(len(bins) - 1, np.nan)
     for i in range(len(bins) - 1):
         values = error[(index == i) & np.isfinite(error)]
         if len(values) >= min_events:
-            q16, q50, q84 = np.percentile(values, [16, 50, 84])
-            bias[i], resolution[i] = q50, (q84 - q16) / 2
+            q_low, q_mid, q_up = np.percentile(values, [lower, middle, upper])
+            bias[i], resolution[i] = q_mid, (q_up - q_low) / 2
     return bias, resolution
 
 
