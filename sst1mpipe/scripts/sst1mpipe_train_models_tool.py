@@ -74,19 +74,16 @@ class PlotsMixin(Tool):
             self.plots = []
         super().finish()
 
-    def plot_feature_importances(self, model, subarray, title):
-        """Feature importances of the model of each telescope (type)"""
+    def make_plots(self, model):
+        subarray = self.subarray_for_plots
+        stem = PathlibPath(self.output_path).stem
+        # feature importances of the model of each telescope (type)
         models = {
             f"tel{'_'.join(map(str, subarray.get_tel_ids_for_type(tel_type)))}": tel_model
             for tel_type, tel_model in model._models.items()
         }
-        return model_plots.plot_feature_importances(models, model.features, self.plot_dir,
-                                                    PathlibPath(self.output_path).stem, title=title)
-
-    def make_plots(self, model):
-        subarray = self.subarray_for_plots
-        stem = PathlibPath(self.output_path).stem
-        paths = self.plot_feature_importances(model, subarray, f"{self.plot_title}: feature importances")
+        paths = model_plots.plot_feature_importances(models, model.features, self.plot_dir, stem,
+                                                     title=f"{self.plot_title}: feature importances")
         cv = cross_validation_per_telescope(self.cross_validate, subarray)
         if cv:
             paths += self.plot_performance(cv, model.prefix, self.plot_dir, stem)
