@@ -25,6 +25,7 @@ __all__ = [
     "Spectra",
 ]
 
+
 class Spectra(StrEnum):
     """Target spectra of the sst1mpipe IRF tools: those of ctapipe and those of the SST-1M Crab paper"""
 
