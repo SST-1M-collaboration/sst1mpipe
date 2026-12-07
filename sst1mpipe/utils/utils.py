@@ -603,33 +603,6 @@ def check_output_dl1(file):
         os.remove(file)
 
 
-def hillas_prefix(table):
-    """Prefix of the DL1 parameters: ``camera_frame_`` in the camera frame, empty in the telescope frame"""
-    columns = table.colnames if hasattr(table, "colnames") else table.keys()
-    return "camera_frame_" if "camera_frame_hillas_intensity" in columns else ""
-
-
-def add_features(data):
-    """
-    Add some extra parameters in the DL1 table.
-
-    Parameters
-    ----------
-    data: astropy.table.Table
-
-    Returns
-    -------
-    astropy.table.Table
-
-    """
-
-    prefix = hillas_prefix(data)
-    data[f'log_{prefix}hillas_intensity'] = np.log10(data[f'{prefix}hillas_intensity'])
-    data[f'{prefix}hillas_wl'] = data[f'{prefix}hillas_width'] / data[f'{prefix}hillas_length']
-
-    return data
-
-
 def add_timing_features(data, images):
     """
     Add some extra parameters in the DL1 table.

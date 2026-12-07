@@ -13,18 +13,12 @@ from ctapipe.io import read_table
 from ctapipe.reco import Reconstructor
 
 from conftest import OBSERVATION_RUNS, monitoring_source_args, run_process
+from sst1mpipe.resources import DATA_CONFIG_FILE, MC_CONFIG_FILES, STEREO_TRAIN_CONFIG_FILE, TEST_DATA_DIR, TRAIN_CONFIG_FILES
 from sst1mpipe.scripts.sst1mpipe_apply_models_tool import ApplyModels, add_telescope_pointing
 from sst1mpipe.scripts.sst1mpipe_train_models_tool import (
     TrainDispReconstructor,
     TrainEnergyRegressor,
     TrainParticleClassifier,
-)
-from sst1mpipe.resources import (
-    DATA_CONFIG_FILE,
-    MC_CONFIG_FILES,
-    STEREO_TRAIN_CONFIG_FILES,
-    TEST_DATA_DIR,
-    TRAIN_CONFIG_FILES,
 )
 
 SIMTEL_DIR = TEST_DATA_DIR / "simtel"
@@ -191,7 +185,8 @@ def test_stereo_models(dl1_files, tmp_path):
         ("disp_reconstructor", TrainDispReconstructor(), ["-i", dl1_files["gamma"]]),
     ):
         argv = [*map(str, inputs), "-o", str(directory / f"{name}.pkl"),
-                f"--config={STEREO_TRAIN_CONFIG_FILES[name]}", "--CrossValidator.n_cross_validations=2"]
+                f"--config={TRAIN_CONFIG_FILES[name]}",
+                f"--config={STEREO_TRAIN_CONFIG_FILE}", "--CrossValidator.n_cross_validations=2"]
         assert run_tool(tool, argv=argv, raises=True) == 0
         model = Reconstructor.read(directory / f"{name}.pkl")
         assert {"HillasReconstructor_tel_impact_distance", "HillasReconstructor_h_max"} <= set(model.features)
@@ -207,3 +202,16 @@ def test_stereo_models(dl1_files, tmp_path):
     assert np.any(valid)
     # only the events with the stereo parameters
     assert np.all(np.isfinite(events["HillasReconstructor_h_max"][valid]))
+
+def test_model_written_when_plots_fail(dl1_files, tmp_path, monkeypatch):
+    """a failure of the plots is logged, the trained model is still written"""
+    def fail(*args, **kwargs):
+        raise ValueError("plot failure")
+
+    monkeypatch.setattr(TrainEnergyRegressor, "plot_performance", staticmethod(fail))
+    tool = TrainEnergyRegressor()
+    argv = ["-i", str(dl1_files["gamma"]), "-o", str(tmp_path / "energy_regressor.pkl"),
+            f"--config={TRAIN_CONFIG_FILES['energy_regressor']}", "--CrossValidator.n_cross_validations=2"]
+    assert run_tool(tool, argv=argv, raises=True) == 0
+    assert (tmp_path / "energy_regressor.pkl").exists()
+    assert tool.plots == []
