@@ -32,7 +32,6 @@ from sst1mpipe.io.dl3 import (
     select_irf_directory,
     write_index,
 )
-from sst1mpipe.scripts.sst1mpipe_apply_models_tool import add_telescope_pointing
 
 __all__ = ["DL2ToDL3"]
 
@@ -126,11 +125,7 @@ class DL2ToDL3(Tool):
             for name in ("pointing_alt", "pointing_az"):
                 events[name] = np.ma.filled(np.ma.asarray(events[name], dtype=float), np.nan)
         else:
-            self.log.warning("No pointing of the telescopes in %s: pointing of the target used", self.input_url)
-            if not add_telescope_pointing(events, loader.subarray.reference_location):
-                raise ValueError(f"No pointing in {self.input_url}")
-            events["pointing_alt"] = u.Quantity(events["telescope_pointing_altitude"], u.deg).value
-            events["pointing_az"] = u.Quantity(events["telescope_pointing_azimuth"], u.deg).value
+            raise ValueError(f"No pointing of the telescopes in {self.input_url}")
         return events
 
     def start(self):

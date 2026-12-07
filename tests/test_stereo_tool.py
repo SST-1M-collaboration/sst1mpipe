@@ -5,6 +5,7 @@ COINCIDENT_EVENTS
 """
 import shutil
 
+import astropy.units as u
 import numpy as np
 import pytest
 import tables
@@ -16,7 +17,7 @@ from traitlets.config import Config
 from conftest import COINCIDENT_EVENTS, EVENTS_TEL_1, OBSERVATION_RUNS, run_process
 from sst1mpipe.io import MONITORING_GROUPS, attach_monitoring_file
 from sst1mpipe.resources import DATA_CONFIG_FILE, MC_CONFIG_FILES, TEST_DATA_DIR
-from sst1mpipe.scripts.sst1mpipe_stereo_tool import StereoTool
+from sst1mpipe.scripts.sst1mpipe_stereo_tool import StereoTool, compute_mean_array_pointing
 from sst1mpipe.utils import get_trigger_time_ns
 
 OBS_IDS = {21: 202601201179, 22: 202601201102}
@@ -219,3 +220,22 @@ def test_stereo_geometry(dl1_files, tmp_path):
     run_stereo(dl1_files.values(), output)
     geometry = read_table(output, "/dl2/event/subarray/geometry/HillasReconstructor")
     assert not np.any(geometry["HillasReconstructor_is_valid"])
+
+
+@pytest.mark.parametrize(
+    "altitudes, azimuths, expected",
+    [
+        ([60, 70], [10, 20], (65, 15)),
+        ([60, 70], [350, 30], (65, 10)),  # azimuth across north: circular mean
+        ([60, np.nan], [10, 20], (60, 10)),  # telescope without pointing ignored
+    ],
+)
+def test_compute_mean_array_pointing(altitudes, azimuths, expected):
+    alt, az = compute_mean_array_pointing(altitudes * u.deg, azimuths * u.deg)
+    assert u.isclose(alt, expected[0] * u.deg)
+    assert u.isclose(az, expected[1] * u.deg)
+
+
+def test_compute_mean_array_pointing_no_pointing():
+    alt, az = compute_mean_array_pointing([np.nan, np.nan] * u.deg, [10, 20] * u.deg)
+    assert np.isnan(alt) and np.isnan(az)

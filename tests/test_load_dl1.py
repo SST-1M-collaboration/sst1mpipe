@@ -46,12 +46,6 @@ def test_observation_parameters(observation_dl1):
     parameters = read_table(observation_dl1, f"/dl1/event/telescope/parameters/{TEL}")
     np.testing.assert_array_equal(data["event_id"], parameters["event_id"])
 
-    intensity = np.asarray(parameters["hillas_intensity"])
-    np.testing.assert_allclose(data["log_hillas_intensity"], np.log10(intensity))
-    np.testing.assert_allclose(
-        data["hillas_wl"],
-        np.asarray(parameters["hillas_width"]) / np.asarray(parameters["hillas_length"]),
-    )
     assert np.all(data["equivalent_focal_length"] == SubarrayDescription.from_hdf(observation_dl1).tel[TEL_ID].optics.equivalent_focal_length.to_value(u.m))
 
     # unix time of the triggers, date of the run (obs_id 202601201179)
@@ -67,16 +61,16 @@ def test_observation_parameters(observation_dl1):
 
     # the parameters are also in the pandas table
     df = load_dl1_sst1m(str(observation_dl1), tel=TEL, table="pandas")
-    assert {"log_hillas_intensity", "local_time", "date", "meanQ"} <= set(df.columns)
+    assert {"hillas_intensity", "local_time", "date", "meanQ"} <= set(df.columns)
 
 
 def test_scaled_intensity(observation_dl1):
-    """the log of the intensity is computed from the scaled intensity"""
+    """the intensity is scaled by the correction of the configuration"""
     config = deepcopy(load_config(DATA_CONFIG_FILE, ismc=False))
     config["NsbCalibrator"]["intensity_correction"][TEL] = 2.0
     data = load_dl1_sst1m(str(observation_dl1), tel=TEL, config=config, scale_intensities=True)
     intensity = np.asarray(read_table(observation_dl1, f"/dl1/event/telescope/parameters/{TEL}")["hillas_intensity"])
-    np.testing.assert_allclose(data["log_hillas_intensity"], np.log10(2 * intensity))
+    np.testing.assert_allclose(data["hillas_intensity"], 2 * intensity)
 
 
 def test_event_selection(observation_dl1):
