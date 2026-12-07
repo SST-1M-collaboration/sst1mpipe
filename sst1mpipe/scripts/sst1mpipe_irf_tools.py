@@ -47,8 +47,14 @@ class SST1MIrfTool(IrfTool):
     """ctapipe-compute-irf with the spectra of the SST-1M Crab paper"""
 
     name = "sst1mpipe-compute-irf"
-    crab = _crab_trait()
-    background = _background_trait()
+    crab = CaselessStrEnum(
+        list(CRAB_SPECTRA), default_value="MAGIC",
+        help="Crab Nebula spectrum of CRAB_HEGRA: MAGIC (log-parabola, SST-1M Crab paper) or HEGRA",
+    ).tag(config=True)
+    background = CaselessStrEnum(
+        list(BACKGROUND_SPECTRA), default_value="p_he",
+        help="Proton spectrum of IRFDOC_PROTON_SPECTRUM: p_he (protons + helium of DAMPE) or protons",
+    ).tag(config=True)
     aliases = {**IrfTool.aliases, "crab": "SST1MIrfTool.crab", "background": "SST1MIrfTool.background"}
 
     def setup(self):
