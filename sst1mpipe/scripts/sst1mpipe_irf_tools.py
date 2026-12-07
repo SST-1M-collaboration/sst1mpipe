@@ -2,7 +2,7 @@
 ``sst1mpipe-optimize-event-selection``: ``ctapipe-optimize-event-selection`` with the spectra and cuts of the SST-1M Crab paper (`sst1mpipe.performance.irf_tools`):
 
 - the target spectra of the SST-1M Crab paper, ``CRAB_MAGIC_JHEAP2015`` (gammas) and
-  ``DAMPE_P_HE_SPECTRUM`` (protons) by default (`sst1mpipe.performance.irf_tools.Spectra`)
+  ``DAMPE_P_HE_SPECTRUM`` (protons) by default (`sst1mpipe.irf.spectra.Spectra`)
 - the cut algorithm ``GlobalThetaPercentileCuts`` (``sst1mpipe_irf_paper_cuts.yaml``)
 
 The other options and configurations are those of the ctapipe tool::
@@ -13,7 +13,8 @@ The other options and configurations are those of the ctapipe tool::
 from ctapipe.core.traits import UseEnum
 from ctapipe.tools.optimize_event_selection import EventSelectionOptimizer
 
-from sst1mpipe.performance.irf_tools import GlobalThetaPercentileCuts, Spectra
+from sst1mpipe.irf.spectra import Spectra
+from sst1mpipe.performance.irf_tools import GlobalThetaPercentileCuts
 
 __all__ = ["SST1MEventSelectionOptimizer", "GlobalThetaPercentileCuts"]
 

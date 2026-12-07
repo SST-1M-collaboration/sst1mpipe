@@ -5,7 +5,7 @@
 # ======================================================================
 
 EventSelectionOptimizer:
-  # spectra of the SST-1M Crab paper (sst1mpipe.performance.irf_tools.Spectra): Crab of MAGIC, protons + helium of DAMPE
+  # spectra of the SST-1M Crab paper (sst1mpipe.irf.spectra.Spectra): Crab of MAGIC, protons + helium of DAMPE
   gamma_target_spectrum: CRAB_MAGIC_JHEAP2015
   proton_target_spectrum: DAMPE_P_HE_SPECTRUM
   electron_target_spectrum: IRFDOC_ELECTRON_SPECTRUM
