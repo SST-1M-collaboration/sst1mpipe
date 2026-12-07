@@ -156,7 +156,10 @@ def test_plot_irfs(models, dl1_files, tmp_path):
     from sst1mpipe.resources import CONFIG_DIR
     from sst1mpipe.scripts.compute_irf import SST1MIrfTool
     from sst1mpipe.scripts.optimize_event_selection import SST1MEventSelectionOptimizer
-    from sst1mpipe.scripts.sst1mpipe_plot_irfs_tool import main as plot_irfs
+    from sst1mpipe.scripts.sst1mpipe_plot_irfs_tool import PlotIRFs
+
+    def plot_irfs(argv):
+        assert run_tool(PlotIRFs(), argv=argv, raises=True) == 0
 
     directory, _ = models
     reconstructors = [arg for path in sorted((directory / "nsb100").glob("*.pkl")) for arg in ("-r", str(path))]
@@ -198,6 +201,13 @@ def test_plot_irfs(models, dl1_files, tmp_path):
     enough = (n_signal > 10) & (n_background > 10)
     assert np.all(np.isnan(relative[~enough])) and np.any(~enough)
 
+    # the IRFs in the GADF format of gammapy
+    from gammapy.irf import Background2D, EffectiveAreaTable2D, EnergyDispersion2D, RadMax2D
+
+    for cls, hdu in ((EffectiveAreaTable2D, "EFFECTIVE AREA"), (EnergyDispersion2D, "ENERGY DISPERSION"),
+                     (RadMax2D, "RAD_MAX"), (Background2D, "BACKGROUND")):
+        assert np.nanmax(cls.read(irf / "irf_point_like.fits.gz", hdu=hdu).data) > 0
+
     plot_irfs(["--irf", f"stereo={irf}", "--dl2", f"stereo={dl2}", "-o", str(tmp_path / "plots")])
     names = {path.stem for path in (tmp_path / "plots").glob("*.png")}
     assert names == {"effective_area", "effective_area_protons", "energy_bias", "energy_resolution", "angular_resolution",
@@ -233,17 +243,148 @@ def test_crab_paper_reference():
     assert 5e5 < np.nanmax(aeff) < 1e6
 
 
-@pytest.mark.parametrize("name", ["lhaaso_1yr", "hawc_1yr", "veritas_50h", "hess_50h", "astri_50h"])
-def test_instrument_sensitivities(name):
-    """Sensitivity of other instruments: E² dN/dE between 1e-14 and 1e-10 TeV cm-2 s-1"""
-    import astropy.units as u
+#: sensitivity of other instruments in sst1mpipe/resources/reference (E² dN/dE, points read on the figures of the
+#: publications): directory: (reference, energy unit, [(energy, E² dN/dE in erg cm-2 s-1)])
+INSTRUMENT_SENSITIVITIES = {
+    "lhaaso_1yr": (
+        "LHAASO (1 yr): Fig 2 in LHAASO col 2018, https://link.springer.com/article/10.1007/s41605-018-0037-3",
+        u.GeV,
+        [
+            (153.6634615886556, 3.754698473106022e-11),
+            (240.6985340697518, 1.2035478358250054e-11),
+            (489.66566456144955, 3.815576123757241e-12),
+            (895.8580662767178, 1.4363464415763194e-12),
+            (1548.3791387970177, 1.0744385479437988e-12),
+            (2697.7334209590035, 5.76317661191093e-13),
+            (4587.421608158554, 4.956365252550058e-13),
+            (8746.048036076914, 4.4013376413891905e-13),
+            (15878.079331542003, 4.542143822336942e-13),
+            (23684.84614054241, 1.9452468317768614e-13),
+            (41605.06043884821, 1.0775285670493913e-13),
+            (74285.6092286208, 5.596530590109233e-14),
+            (132670.00037320558, 5.1327626820170326e-14),
+            (233110.56709684362, 5.1293938735424906e-14),
+            (419813.2944919163, 7.07207938612841e-14),
+            (750173.7128410875, 2.2273960279095398e-13),
+        ],
+    ),
+    "hawc_1yr": (
+        "HAWC (1 yr): Fig 2 in HAWC col 2016, https://www.sciencedirect.com/science/article/pii/S2405601415005295?via%3Dihub",
+        u.GeV,
+        [
+            (312.70754082889096, 2.4821784185383784e-11),
+            (406.0795379904598, 1.8875085975553973e-11),
+            (506.2332582968051, 1.474394701077434e-11),
+            (620.8646990993665, 1.1641424773526121e-11),
+            (725.0424589638405, 9.492949409859737e-12),
+            (846.6966588026186, 7.65837996385966e-12),
+            (1005.0450429188891, 6.1123061818792504e-12),
+            (1212.6528159820657, 4.826204726479716e-12),
+            (1511.765088843364, 3.935208174578947e-12),
+            (1931.3762630218828, 3.073832069878877e-12),
+            (2487.7423643653283, 2.506256860689843e-12),
+            (3310.844065311097, 2.0877239084498234e-12),
+            (4299.773424925843, 1.894991404163835e-12),
+            (5769.647682799492, 1.7762445377550779e-12),
+            (7554.718249174407, 1.7379921555771015e-12),
+            (10055.346794570081, 1.833156795144318e-12),
+            (13274.931754220937, 1.975486747521003e-12),
+            (16962.4764589694, 2.2704967264869583e-12),
+            (21498.331107678358, 2.6949433051918457e-12),
+            (27025.298571268788, 3.1646321190090285e-12),
+            (34533.27702513294, 3.837659388955406e-12),
+            (42361.65637211649, 4.806269778115397e-12),
+            (51121.8468366289, 5.828814924606857e-12),
+            (62709.80880656513, 7.068774421636179e-12),
+            (76924.45331881678, 8.572509587332269e-12),
+            (103236.73479173059, 1.1326629017510099e-11),
+        ],
+    ),
+    "veritas_50h": (
+        "VERITAS (50 h): Fig 22 in https://ui.adsabs.harvard.edu/abs/2020NCimR..43..281C/abstract",
+        u.TeV,
+        [
+            (0.13445071561209565, 2.7989765487454044e-12),
+            (0.17295336993434499, 1.8696066912593394e-12),
+            (0.1935506561970808, 1.6434612156435331e-12),
+            (0.2612780744931726, 1.1740721737263156e-12),
+            (0.2939649289555213, 1.0613730003060555e-12),
+            (0.43234932738121645, 8.29297135071508e-13),
+            (0.48643782894575727, 7.66682880180691e-13),
+            (0.7348543677167647, 6.16050434416116e-13),
+            (0.8446982037963724, 6.057315536295814e-13),
+            (1.3319593877373204, 6.368801273889653e-13),
+            (1.5642242378556541, 6.512497889588396e-13),
+            (2.4665414804650796, 6.9245455429238e-13),
+            (2.8200822827770358, 7.080896571438344e-13),
+            (4.375930237948393, 8.143281310482352e-13),
+            (5.00315256501573, 8.956257737944712e-13),
+            (7.358393581016099, 1.1521624697566649e-12),
+            (8.323433257799676, 1.267195729052601e-12),
+            (12.307467645029151, 1.5762710035213683e-12),
+        ],
+    ),
+    "hess_50h": (
+        "H.E.S.S. (50 h): Fig 22 in https://ui.adsabs.harvard.edu/abs/2020NCimR..43..281C/abstract",
+        u.TeV,
+        [
+            (0.20568922865735784, 2.6463988455392184e-12),
+            (0.2275964287543443, 1.999183315947727e-12),
+            (0.2518631968873063, 1.5795681488794446e-12),
+            (0.2847625062147546, 1.255047521897012e-12),
+            (0.345198305137716, 9.9719931890071e-13),
+            (0.4141274799274541, 9.065026168181143e-13),
+            (0.5049282682962686, 8.618755879418285e-13),
+            (0.6254886560364484, 7.491059385323583e-13),
+            (0.800195192466779, 6.621403604501413e-13),
+            (1.0573844506855754, 6.402266371250526e-13),
+            (1.3749261230006593, 6.155755533998118e-13),
+            (1.787781601804662, 5.852708333830761e-13),
+            (2.168650543699582, 6.190381546984956e-13),
+            (2.520548717686202, 6.925298375355217e-13),
+            (2.9613214549236844, 7.967825779923441e-13),
+            (3.5732747234716133, 8.715989270799347e-13),
+            (4.747632044258728, 8.814319610804054e-13),
+            (5.979922560466048, 9.750744098492465e-13),
+            (7.413055700272808, 1.1537703301130702e-12),
+        ],
+    ),
+    "astri_50h": (
+        "ASTRI Mini-Array (50 h): Fig 4 in ASTRI col 2022, https://arxiv.org/pdf/2208.03177.pdf",
+        u.TeV,
+        [
+            (0.4004203818792009, 6.844587889113004e-11),
+            (0.6314244219820897, 3.83378946293183e-12),
+            (0.9952911474633526, 1.8684461844733356e-12),
+            (1.5798789597490586, 1.005110850202892e-12),
+            (2.4937016271797585, 7.812581684540606e-13),
+            (3.9381551209028465, 7.266873409566725e-13),
+            (6.261739469937325, 6.943727773752925e-13),
+            (9.893200990187538, 7.523540469549305e-13),
+            (15.738620533172897, 8.602798812796036e-13),
+            (25.042413157337197, 1.0474845267985117e-12),
+            (39.85131003247597, 1.3339777003835077e-12),
+            (63.002477617123105, 1.7928544826328416e-12),
+            (99.58739170774423, 2.283230666974204e-12),
+            (158.55344222243886, 3.417636857094684e-12),
+        ],
+    ),
+}
 
+
+@pytest.mark.parametrize("name", list(INSTRUMENT_SENSITIVITIES))
+def test_instrument_sensitivities(name):
+    """Sensitivity of other instruments: the points of the publications, one per reconstructed energy bin"""
     from sst1mpipe.performance.irf_plots import REFERENCE_DIRECTORY, read_irf_directory
 
     data = read_irf_directory(REFERENCE_DIRECTORY / name)
     assert set(data) == {"sensitivity"}
-    sensitivity = data["sensitivity"]["ENERGY_FLUX_SENSITIVITY"].to_value(u.TeV / u.cm**2 / u.s)
-    assert np.all((sensitivity > 1e-14) & (sensitivity < 1e-10))
+    _, unit, points = INSTRUMENT_SENSITIVITIES[name]
+    energy, expected = np.array(points).T
+    energy = energy * unit
+    row = data["sensitivity"]
+    np.testing.assert_allclose(row["ENERGY_FLUX_SENSITIVITY"].ravel().to_value("erg cm-2 s-1"), expected, rtol=1e-6)
+    assert np.all((row["ENERG_LO"].ravel() < energy) & (energy < row["ENERG_HI"].ravel()))
 
 
 def test_cut_without_n_events():
