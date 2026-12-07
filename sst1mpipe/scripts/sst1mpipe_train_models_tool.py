@@ -24,18 +24,6 @@ __all__ = ["TrainEnergyRegressor", "TrainParticleClassifier", "TrainDispReconstr
 PLOT_DIR_HELP = "Directory of the plots of the models, by default <output name>_plots next to the output file"
 
 
-def setup_plots(tool):
-    """
-    Directory of the plots (``tool.plot_dir``, by default <output name>_plots next to the output
-    file), and file of the cross validation in it if none is given (``--cv-output``)
-    """
-    output = PathlibPath(tool.output_path)
-    tool.plot_dir = PathlibPath(tool.plot_dir or output.parent / f"{output.stem}_plots")
-    tool.plot_dir.mkdir(parents=True, exist_ok=True)
-    if tool.config.get("CrossValidator", {}).get("output_path") is None:
-        tool.config.CrossValidator.output_path = str(tool.plot_dir / f"{output.stem}_cv.h5")
-
-
 def cross_validation_per_telescope(cross_validator, subarray):
     """
     Predictions of the cross validation of ctapipe, ``{"tel<id>": table}``.
@@ -76,7 +64,15 @@ class PlotsMixin(Tool):
     plot_dir = Path(default_value=None, allow_none=True, file_ok=False, help=PLOT_DIR_HELP).tag(config=True)
 
     def setup(self):
-        setup_plots(self)
+        """
+        Directory of the plots (``plot_dir``, by default <output name>_plots next to the output
+        file), and file of the cross validation in it if none is given (``--cv-output``)
+        """
+        output = PathlibPath(self.output_path)
+        self.plot_dir = PathlibPath(self.plot_dir or output.parent / f"{output.stem}_plots")
+        self.plot_dir.mkdir(parents=True, exist_ok=True)
+        if self.config.get("CrossValidator", {}).get("output_path") is None:
+            self.config.CrossValidator.output_path = str(self.plot_dir / f"{output.stem}_cv.h5")
         super().setup()
 
     def finish(self):
