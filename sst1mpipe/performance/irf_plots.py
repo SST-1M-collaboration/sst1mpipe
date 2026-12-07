@@ -42,7 +42,7 @@ IRF_LIMITS = {
     "theta_cut": (0, 0.6),  # deg
     "gammaness_cut": (0, 1),
     "background": (1e-6, 1e2),  # s-1 sr-1 TeV-1
-    "sensitivity": (1e-13, 1e-10),  # TeV cm-2 s-1
+    "sensitivity": (5e-14, 1e-10),  # TeV cm-2 s-1
     "crab": (1, 1e3),  # % Crab
 }
 
