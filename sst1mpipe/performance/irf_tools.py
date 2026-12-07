@@ -13,19 +13,16 @@ IRFs with the ctapipe IRF tools as in the SST-1M Crab paper (arXiv:2506.01733):
   ``min_simulated_background`` simulated protons in the background region (10, as sst1mpipe < 0.9),
   NaN in the other ones
 
-ctapipe has fixed names for its spectra (``Spectra``): ``CRAB_HEGRA`` and ``IRFDOC_PROTON_SPECTRUM`` of
-the configurations are these spectra in the sst1mpipe tools (``sst1mpipe-optimize-event-selection``,
-``sst1mpipe-compute-irf``).
 """
 import operator
 from enum import StrEnum
 
 import astropy.units as u
 import numpy as np
-from ctapipe.irf import spectra
 from astropy.io.fits import BinTableHDU
 from astropy.table import QTable
 from ctapipe.core.traits import Int
+from ctapipe.irf import spectra
 from ctapipe.irf.benchmarks import Sensitivity2dMaker
 from ctapipe.irf.optimize import PercentileCuts
 from pyirf.cuts import evaluate_binned_cut
@@ -34,8 +31,9 @@ from pyirf.spectral import CRAB_MAGIC_JHEAP2015, DAMPE_P_He_SPECTRUM
 __all__ = [
     "GlobalThetaPercentileCuts",
     "MinimumStatisticsSensitivity2dMaker",
-    "use_spectra",
+    "Spectra",
 ]
+
 
 class Spectra(StrEnum):
     """Target spectra of the sst1mpipe IRF tools: those of ctapipe and those of the SST-1M Crab paper"""

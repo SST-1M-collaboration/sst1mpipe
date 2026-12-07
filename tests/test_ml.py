@@ -148,17 +148,7 @@ def test_apply_models_one_telescope(models, dl1_files, tmp_path):
 
 
 
-@pytest.fixture
-def ctapipe_spectra():
-    """Spectra of the ctapipe IRF tools restored after the test (the sst1mpipe IRF tools change them)"""
-    from ctapipe.irf import spectra
-
-    saved = dict(spectra.SPECTRA)
-    yield spectra
-    spectra.SPECTRA.update(saved)
-
-
-def test_irf_tools(models, dl1_files, tmp_path, ctapipe_spectra):
+def test_irf_tools(models, dl1_files, tmp_path):
     """IRFs (cuts of the Crab paper: few events) of the DL2 of the models with the sst1mpipe IRF tools"""
     from astropy.table import QTable
     from pyirf.spectral import CRAB_MAGIC_JHEAP2015
