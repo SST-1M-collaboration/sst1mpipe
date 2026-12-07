@@ -183,35 +183,26 @@ DL2 MC to IRFs
     :ref:`automatic_processing`. IRF production, however, is necessary in performance studies, or if one uses custom RFs to produce DL2, or applies
     custom selection cuts in DL2 to DL3 step.
 
-To make IRFs from MC DL2 files, one can run ``sst1mpipe_mc_make_irfs`` script, which currently produces only full enclosure IRFs, so it has to be provided with 
-diffuse protons and diffuse gammas. The script applies event selection cuts defined in the config file (``event_selection``), including cut on gammaness. 
-The gammaness cut can be either global (one number independent on energy) or energy dependent (gammaness distribution naturaly depends on energy, so using optimised 
-energy dependent gammaness cut results in performance improvement). Global gammaness cut can be set in the config file (``global_gammaness_cut`` field), while energy dependent
-cuts, must be provided as ``HDF5`` table, where the cuts for individual energy bins are stored, using parameter 
-``--gammaness-cut-dir``. These tables can be generated with ``sst1mpipe_mc_performance`` (see :ref:`performance`). Pre-calculated energy dependent gammaness 
-cuts are stored on Calculus for mono/stereo and different zenith angles:
+The IRFs are made with the tools of ctapipe, through their sst1mpipe versions, from the DL2 of
+``sst1mpipe-apply-models`` (point gammas, diffuse gammas for the full enclosure IRFs, diffuse protons).
+The sst1mpipe versions weight the events with the spectra of the SST-1M Crab paper (arXiv:2506.01733):
+the Crab Nebula of MAGIC (``--crab MAGIC``, default; ``HEGRA`` as ctapipe), and the protons weighted to
+protons + helium of DAMPE (``--background p_he``, default; ``protons`` as ctapipe). The relative
+sensitivity (% Crab) is relative to the Crab of MAGIC.
 
-``/data/work/analysis/MC/prod_january_2023/$SST1MPIPE_VER/performance/*_performance_*``
+1. ``sst1mpipe-optimize-event-selection``: gammaness and direction (theta) cuts, written to ``cuts.fits``:
 
-Again, one should make sure that the event selection applied to produce the cuts is the same as for IRFs. The IRF maker creates 
-some directory structure inside the ``--output-dir``, automaticaly recognizing proper bin in zenith, azimuth, NSB level and gammaness cut applied. 
-This directory structure should remain untouched for :ref:`dl2_dl3` to work properly.
+   - ``sst1mpipe_optimize_cuts.yaml``: the cuts of the best sensitivity per reconstructed energy bin;
+   - with ``sst1mpipe_irf_paper_cuts.yaml``: the cuts of the paper, a gammaness cut keeping 60 % of
+     the gammas in each energy bin and one theta cut for all the energies keeping 80 % of the gammas
+     (``GlobalThetaPercentileCuts``).
 
-Output IRF files are fully compatible with gammapy and may be read and explored with the use of gammapy funkcionalities:
+   The stereo analysis has the events with both telescopes only: the stereo models predict only for them.
 
 .. code-block:: console
 
-    from gammapy.irf import (
-        EffectiveAreaTable2D,
-        PSF3D,
-        EnergyDispersion2D
-        Background2D
-    )
-    irf_filename = 'SST1M_tel_021_Zen30deg_gcut0.75_irfs.fits'
-    aeff = EffectiveAreaTable2D.read(irf_filename, hdu="EFFECTIVE AREA")
-    edisp = EnergyDispersion2D.read(irf_filename, hdu="ENERGY DISPERSION")
-    psf = PSF3D.read(irf_filename, hdu='POINT SPREAD FUNCTION')
-    bg_2d = Background2D.read(irf_filename, hdu='BACKGROUND')
+    sst1mpipe-optimize-event-selection --config sst1mpipe_optimize_cuts.yaml \
+        --config sst1mpipe_irf_paper_cuts.yaml -g gamma_point.dl2.h5 -p proton_test.dl2.h5 -o cuts.fits
 
 
 .. _dl2_dl3:
@@ -225,6 +216,12 @@ files into per-wobble DL3 ``fits`` files containing only photon lists. It also f
 per-night index files needed for further analysis in gammapy. The script applies event selection cuts defined in the config file (``event_selection``), 
 including cut on gammaness, so **one should make sure that these are the same as used on MC to produce IRFs**. Energy dependent gammaness cuts can be used as well, following 
 the same rules described in :ref:`dl2_irfs`.
+
+.. warning::
+
+    ``sst1mpipe_data_dl2_dl3`` (and ``sst1mpipe_data_get_photon_list``) read the DL2 of the former
+    random forests of sst1mpipe, not the DL2 of ctapipe written by ``sst1mpipe-apply-models``: the
+    DL3 of the ctapipe DL2 is not implemented yet.
 
 
 .. _higher_level:
