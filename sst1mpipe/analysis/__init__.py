@@ -15,7 +15,6 @@ from .analysis import (
 )
 from .visualization import (
     plot_count_maps,
-    plot_mc_data,
     plot_sigma_time,
     plot_theta2,
     plot_theta2_dl3,
