@@ -148,12 +148,13 @@ def test_apply_models_one_telescope(models, dl1_files, tmp_path):
 
 
 
-def test_optimize_event_selection(models, dl1_files, tmp_path):
-    """Cuts (of the Crab paper: few events) of the DL2 of the models with sst1mpipe-optimize-event-selection"""
+def test_irf_tools(models, dl1_files, tmp_path):
+    """IRFs (cuts of the Crab paper: few events) of the DL2 of the models with the sst1mpipe IRF tools"""
     from astropy.table import QTable
     from pyirf.spectral import CRAB_MAGIC_JHEAP2015
 
     from sst1mpipe.resources import CONFIG_DIR
+    from sst1mpipe.scripts.compute_irf import SST1MIrfTool
     from sst1mpipe.scripts.optimize_event_selection import SST1MEventSelectionOptimizer
 
     directory, _ = models
@@ -178,6 +179,23 @@ def test_optimize_event_selection(models, dl1_files, tmp_path):
     # one theta cut for all the energies (GlobalThetaPercentileCuts), gammaness cut per energy bin
     rad_max = QTable.read(irf / "cuts.fits", hdu="RAD_MAX")["cut"]
     assert len(rad_max) > 1 and np.all(rad_max == rad_max[0])
+    argv = [f"--config={CONFIG_DIR / 'sst1mpipe_compute_irf.yaml'}", "--cuts", str(irf / "cuts.fits"),
+            "--gamma-file", str(dl2 / "gamma_point.dl2.h5"), "--proton-file", str(dl2 / "proton_test.dl2.h5"),
+            "--do-background", "--spatial-selection-applied", "--DefaultFoVOffsetBins.fov_offset_n_bins=1",
+            "--output", str(irf / "irf_point_like.fits.gz"), "--benchmark-output", str(irf / "benchmarks_point_like.fits.gz")]
+    assert run_tool(SST1MIrfTool(), argv=argv, raises=True) == 0
+    # background of the sensitivity within 1.2 deg (Sensitivity2dMaker), the IRFs within 5 deg (DefaultFoVOffsetBins)
+    sensitivity = QTable.read(irf / "benchmarks_point_like.fits.gz", hdu="SENSITIVITY")
+    assert u.Quantity(sensitivity["THETA_LO"]).ravel()[0] == 0 * u.deg
+    assert u.Quantity(sensitivity["THETA_HI"]).ravel()[-1] == 1.2 * u.deg
+    background = QTable.read(irf / "irf_point_like.fits.gz", hdu="BACKGROUND")
+    assert u.Quantity(background["THETA_HI"]).ravel()[-1] == 5 * u.deg
+    # sensitivity only with more than 10 simulated gammas and protons (MinimumStatisticsSensitivity2dMaker)
+    n_signal = np.asarray(sensitivity["N_SIGNAL_SIMULATED"]).ravel()
+    n_background = np.asarray(sensitivity["N_BACKGROUND_SIMULATED"]).ravel()
+    relative = np.asarray(sensitivity["RELATIVE_SENSITIVITY"]).ravel()
+    enough = (n_signal > 10) & (n_background > 10)
+    assert np.all(np.isnan(relative[~enough])) and np.any(~enough)
 
 
 def test_stereo_models(dl1_files, tmp_path):

@@ -198,11 +198,39 @@ sensitivity (% Crab) is relative to the gamma target spectrum.
      (``GlobalThetaPercentileCuts``).
 
    The stereo analysis has the events with both telescopes only: the stereo models predict only for them.
+2. ``sst1mpipe-compute-irf`` (``sst1mpipe_compute_irf.yaml``): the IRFs with these cuts (effective area,
+   energy dispersion, PSF or ``RAD_MAX``, background) in the GADF format of gammapy, and the
+   benchmarks (energy bias and resolution, angular resolution, sensitivity in 50 h).
+   Point-like IRFs: ``--spatial-selection-applied --DefaultFoVOffsetBins.fov_offset_n_bins=1``.
+   The background of the sensitivity is the density of the gamma-like protons between
+   ``Sensitivity2dMaker.fov_offset_min`` and ``Sensitivity2dMaker.fov_offset_max`` from the camera center,
+   around the on-axis point source (as sst1mpipe < 0.9 and the SST-1M Crab paper), scaled to the size of the
+   ON region; the IRFs keep the offset bins of ``DefaultFoVOffsetBins``. The sensitivity of an energy bin is
+   computed only with at least ``MinimumStatisticsSensitivity2dMaker.min_simulated_signal`` simulated gammas
+   and ``MinimumStatisticsSensitivity2dMaker.min_simulated_background`` simulated protons left after the cuts:
+
+   .. literalinclude:: ../sst1mpipe/resources/config/sst1mpipe_compute_irf.yaml
+      :language: yaml
+      :start-at: Sensitivity2dMaker:
 
 .. code-block:: console
 
     sst1mpipe-optimize-event-selection --config sst1mpipe_optimize_cuts.yaml \
         --config sst1mpipe_irf_paper_cuts.yaml -g gamma_point.dl2.h5 -p proton_test.dl2.h5 -o cuts.fits
+    sst1mpipe-compute-irf --config sst1mpipe_compute_irf.yaml --cuts cuts.fits \
+        --gamma-file gamma_point.dl2.h5 --proton-file proton_test.dl2.h5 --do-background \
+        --spatial-selection-applied --DefaultFoVOffsetBins.fov_offset_n_bins=1 \
+        --output irf_point_like.fits.gz --benchmark-output benchmarks_point_like.fits.gz
+
+The IRF files are compatible with gammapy:
+
+.. code-block:: python
+
+    from gammapy.irf import EffectiveAreaTable2D, EnergyDispersion2D
+
+    aeff = EffectiveAreaTable2D.read("irf_point_like.fits.gz", hdu="EFFECTIVE AREA")
+    edisp = EnergyDispersion2D.read("irf_point_like.fits.gz", hdu="ENERGY DISPERSION")
+
 
 
 .. _dl2_dl3:
