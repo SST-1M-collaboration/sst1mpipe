@@ -1,10 +1,18 @@
-"""Training of the ctapipe reconstructors with the sst1mpipe tools (mono and stereo models)"""
+"""Machine learning reconstruction with the ctapipe reconstructors: training and application tools"""
+
+import astropy.units as u
+import numpy as np
 import pytest
+import tables
+from astropy.coordinates import angular_separation
+from astropy.table import join
 from ctapipe.core import run_tool
+from ctapipe.io import read_table
 from ctapipe.reco import Reconstructor
 
-from conftest import run_process
-from sst1mpipe.resources import MC_CONFIG_FILES, STEREO_TRAIN_CONFIG_FILE, TEST_DATA_DIR, TRAIN_CONFIG_FILES
+from conftest import OBSERVATION_RUNS, monitoring_source_args, run_process
+from sst1mpipe.resources import DATA_CONFIG_FILE, MC_CONFIG_FILES, STEREO_TRAIN_CONFIG_FILE, TEST_DATA_DIR, TRAIN_CONFIG_FILES
+from sst1mpipe.scripts.sst1mpipe_apply_models_tool import ApplyModels
 from sst1mpipe.scripts.sst1mpipe_train_models_tool import (
     TrainDispReconstructor,
     TrainEnergyRegressor,
@@ -70,10 +78,80 @@ def test_train_tools_plots(models, name):
     assert len(getattr(tools[name], model)._models) == 2  # one model per telescope (two telescope types)
 
 
+def test_apply_models(models, dl1_files, tmp_path):
+    """the models (cos_zenith feature) are applied: ctapipe DL2, stereo direction"""
+    directory, _ = models
+    output = tmp_path / "gamma_point.dl2.h5"
+    reconstructors = [arg for path in sorted((directory / "nsb100").glob("*.pkl")) for arg in ("-r", str(path))]
+    argv = ["-i", str(dl1_files["gamma_point"]), *reconstructors, "-o", str(output), "--no-progress"]
+    assert run_tool(ApplyModels(), argv=argv, raises=True) == 0
+
+    with tables.open_file(output) as h5file:
+        paths = {node._v_pathname for node in h5file.walk_nodes("/dl2/event/subarray", "Table")}
+    assert {"/dl2/event/subarray/energy/RandomForestRegressor", "/dl2/event/subarray/geometry/disp",
+            "/dl2/event/subarray/particle_type/RandomForestClassifier"} <= paths
+
+    # stereo direction of the events (gammas from the pointing direction, 20 deg zenith)
+    geometry = join(read_table(output, "/dl2/event/subarray/geometry/disp"),
+                    read_table(output, "/simulation/event/subarray/shower"), keys=["obs_id", "event_id"])
+    stereo = geometry["disp_is_valid"] & (np.sum(geometry["disp_telescopes"], axis=1) == 2)
+    assert np.count_nonzero(stereo) > 50
+    separation = angular_separation(
+        geometry["disp_az"].quantity, geometry["disp_alt"].quantity,
+        geometry["true_az"].quantity, geometry["true_alt"].quantity,
+    )[stereo]
+    assert np.median(separation) < 1 * u.deg
+
+
+@pytest.mark.parametrize("with_monitoring", [True, False])
+def test_apply_models_to_observations(models, observation_monitoring, tmp_path, with_monitoring):
+    """
+    the models of the simulated telescope 1 are applied to the observations of telescope 21; without
+    monitoring data, with the pointing of the target filled by the event source
+    """
+    run = OBSERVATION_RUNS[21]
+    dl1 = tmp_path / "observation.dl1.h5"
+    monitoring = monitoring_source_args(observation_monitoring[21]) if with_monitoring else []
+    run_process(run["path"], dl1, f"--max-events={run['n_events']}", *monitoring, config=DATA_CONFIG_FILE)
+    directory, _ = models
+    output = tmp_path / "observation.dl2.h5"
+    reconstructors = [arg for path in sorted((directory / "nsb100").glob("*.pkl")) for arg in ("-r", str(path))]
+    argv = ["-i", str(dl1), *reconstructors, "-o", str(output), "--no-progress"]
+    tool = ApplyModels()
+    assert run_tool(tool, argv=argv, raises=True) == 0
+    energy = read_table(output, "/dl2/event/telescope/energy/RandomForestRegressor/tel_021")
+    assert len(energy) > 0 and np.any(energy["RandomForestRegressor_tel_is_valid"])
+    geometry = read_table(output, "/dl2/event/subarray/geometry/disp")
+    assert np.any(geometry["disp_is_valid"])
+
+
+def test_apply_models_one_telescope(models, dl1_files, tmp_path):
+    """telescopes=[1]: the DL2 of the subarray is the mono reconstruction of telescope 1"""
+    directory, _ = models
+    output = tmp_path / "gamma_point_tel1.dl2.h5"
+    reconstructors = [arg for path in sorted((directory / "nsb100").glob("*.pkl")) for arg in ("-r", str(path))]
+    argv = ["-i", str(dl1_files["gamma_point"]), *reconstructors, "-o", str(output), "--no-progress",
+            "--ApplyModels.telescopes=[1]"]
+    assert run_tool(ApplyModels(), argv=argv, raises=True) == 0
+    stereo = read_table(output, "/dl2/event/subarray/energy/RandomForestRegressor")
+    # one row per triggered event, telescope 2 never valid
+    assert len(stereo) == len(read_table(output, "/dl1/event/subarray/trigger"))
+    tel2 = read_table(output, "/dl2/event/telescope/energy/RandomForestRegressor/tel_002")
+    assert not np.any(tel2["RandomForestRegressor_tel_is_valid"])
+    mono = read_table(output, "/dl2/event/telescope/energy/RandomForestRegressor/tel_001")
+    events = join(stereo, mono, keys=["obs_id", "event_id"])
+    valid = events["RandomForestRegressor_is_valid"]
+    assert np.count_nonzero(valid) > 0
+    np.testing.assert_allclose(events["RandomForestRegressor_energy"][valid],
+                               events["RandomForestRegressor_tel_energy"][valid], rtol=1e-6)
+    assert np.all(np.asarray(stereo["RandomForestRegressor_telescopes"])[:, 1] == 0)
+
+
+
 def test_stereo_models(dl1_files, tmp_path):
     """
     stereo models: the stereo parameters of the HillasReconstructor (impact distance, h_max) as features,
-    trained on the events reconstructed by both telescopes
+    trained on the events reconstructed by both telescopes; predictions only for these events
     """
     directory = tmp_path / "stereo"
     directory.mkdir()
@@ -90,6 +168,17 @@ def test_stereo_models(dl1_files, tmp_path):
         model = Reconstructor.read(directory / f"{name}.pkl")
         assert {"HillasReconstructor_tel_impact_distance", "HillasReconstructor_h_max"} <= set(model.features)
 
+    output = tmp_path / "gamma_point.dl2.h5"
+    reconstructors = [arg for path in sorted(directory.glob("*.pkl")) for arg in ("-r", str(path))]
+    argv = ["-i", str(dl1_files["gamma_point"]), *reconstructors, "-o", str(output), "--no-progress"]
+    assert run_tool(ApplyModels(), argv=argv, raises=True) == 0
+    energy = read_table(output, "/dl2/event/subarray/energy/RandomForestRegressor")
+    geometry = read_table(output, "/dl2/event/subarray/geometry/HillasReconstructor")
+    events = join(energy, geometry, keys=["obs_id", "event_id"])
+    valid = np.asarray(events["RandomForestRegressor_is_valid"], dtype=bool)
+    assert np.any(valid)
+    # only the events with the stereo parameters
+    assert np.all(np.isfinite(events["HillasReconstructor_h_max"][valid]))
 
 def test_model_written_when_plots_fail(dl1_files, tmp_path, monkeypatch):
     """a failure of the plots is logged, the trained model is still written"""
