@@ -312,13 +312,12 @@ Reading the outputs
 .. code-block:: python
 
     from ctapipe.io import HDF5EventSource, TableLoader
-    from sst1mpipe.io import load_dl1_sst1m, load_dl1_pedestals, load_r0_pedestals
+    from sst1mpipe.io import load_dl1_sst1m, load_r0_pedestals
 
     # DL1 parameters with the pointing and the trigger time of the events
     events = load_dl1_sst1m("SST1M1_20260120_1179_W1.dl1.h5", tel="tel_021")
 
-    # statistics of the pedestal events of the run
-    images = load_dl1_pedestals("SST1M1_20260120_1179_W1.dl1.h5", tel="tel_021")
+    # statistics of the pedestal waveforms of the run
     samples = load_r0_pedestals("SST1M1_20260120_1179.monitoring.h5", tel="tel_021")
 
     # ctapipe readers: the pointing of the events is interpolated from the pointing table
