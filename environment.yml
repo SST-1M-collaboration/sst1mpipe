@@ -6,7 +6,7 @@ dependencies:
   - python==3.12
   - pip
   - coverage
-  - ctapipe==0.32.0
+  - ctapipe==0.33.0
   - eventio # optional dependency of ctapipe, used to read the simtel files
   - click
   - h5py

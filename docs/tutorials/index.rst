@@ -20,8 +20,8 @@ files by itself.
    with EventSource("SST1M2_20260120_1102.fits.fz", max_events=10) as source:
        print(source.target, source.pointing)
        for event in source:
-           r0 = event.r0.tel[source.tel_id]
-           print(event.index.event_id, event.trigger.event_type, r0.waveform.shape)
+           r0 = event.tel[source.tel_id].r0
+           print(event.index.event_id, event.dl0.trigger.event_type, r0.waveform.shape)
 
 The notebook below goes through everything the event source gives: run information
 (target, pointing, observation blocks, subarray, DigiCam configuration), the fields of the

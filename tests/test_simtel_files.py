@@ -59,17 +59,17 @@ def events(simtel_file):
             shower = event.simulation.shower
             summary["obs_ids"].add(event.index.obs_id)
             summary["event_ids"].append(event.index.event_id)
-            summary["event_types"][event.trigger.event_type] += 1
+            summary["event_types"][event.dl0.trigger.event_type] += 1
             summary["primaries"][int(shower.shower_primary_id)] += 1
             summary["energies"].append(shower.energy.to_value(u.TeV))
             summary["directions"].append((shower.alt.to_value(u.deg), shower.az.to_value(u.deg)))
-            summary["multiplicity"][len(event.trigger.tels_with_trigger)] += 1
-            for tel_id in event.trigger.tels_with_trigger:
-                pointing = event.monitoring.tel[tel_id].pointing
+            summary["multiplicity"][len(event.dl0.trigger.tels_with_trigger)] += 1
+            for tel_id in event.dl0.trigger.tels_with_trigger:
+                pointing = event.tel[tel_id].monitoring.pointing
                 summary["pointing"].add((round(pointing.altitude.to_value(u.deg), 3), round(pointing.azimuth.to_value(u.deg), 3)))
-                summary["r0"].add((event.r0.tel[tel_id].waveform.shape, event.r0.tel[tel_id].waveform.dtype))
-                summary["r1"].add((event.r1.tel[tel_id].waveform.shape, event.r1.tel[tel_id].waveform.dtype))
-                summary["true_images"].append(event.simulation.tel[tel_id].true_image)
+                summary["r0"].add((event.tel[tel_id].r0.waveform.shape, event.tel[tel_id].r0.waveform.dtype))
+                summary["r1"].add((event.tel[tel_id].r1.waveform.shape, event.tel[tel_id].r1.waveform.dtype))
+                summary["true_images"].append(event.tel[tel_id].simulation.true_image)
     return summary
 
 
@@ -169,7 +169,7 @@ def test_process_simtel_file(simtel_file, tmp_path):
     run_process(simtel_file["path"], output, config=MC_CONFIG_FILES["low"])
 
     n_events = simtel_file["n_events"]
-    trigger = read_table(output, "/dl1/event/subarray/trigger")
+    trigger = read_table(output, "/dl0/event/subarray/trigger")
     shower = read_table(output, "/simulation/event/subarray/shower")
     assert len(trigger) == n_events
     assert len(shower) == n_events
@@ -185,7 +185,7 @@ def test_process_simtel_file(simtel_file, tmp_path):
     use = shower["event_id"] % 100
     assert use.max() < run["shower_reuse"][0] <= 100
 
-    tel_trigger = read_table(output, "/dl1/event/telescope/trigger")
+    tel_trigger = read_table(output, "/dl0/event/telescope/trigger")
     info = get_dl1_info(output)
     for tel_id in TEL_IDS:
         tel = f"tel_{tel_id:03d}"
@@ -194,7 +194,7 @@ def test_process_simtel_file(simtel_file, tmp_path):
         assert len(parameters) == n_triggered
         assert info[f"n_triggered_tel{tel_id}"][0] == n_triggered
         # showers survive the cleaning
-        intensity = parameters["camera_frame_hillas_intensity"]
+        intensity = parameters["hillas_intensity"]
         n_images = np.isfinite(intensity).sum()
         assert n_images > 0
         assert np.all(intensity[np.isfinite(intensity)] > 0)

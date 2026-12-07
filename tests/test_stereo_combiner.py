@@ -9,7 +9,17 @@ import numpy as np
 import pytest
 from astropy.table import Table
 from astropy.time import Time
-from ctapipe.containers import ArrayEventContainer, EventType, ImageParametersContainer, SimulatedEventContainer
+from ctapipe.containers import (
+    EventType,
+    ImageParametersContainer,
+    SubarrayDL0Container,
+    SubarrayEventContainer,
+    SubarraySimulationContainer,
+    TelescopeDL0Container,
+    TelescopeDL1Container,
+    TelescopeDL2Container,
+    TelescopePointingContainer,
+)
 from traitlets.config import Config
 
 from sst1mpipe.io.containers import SST1MArrayEventContainer, to_sst1m_event
@@ -216,19 +226,23 @@ def test_reference_telescope():
 
 def mono_event(tel_id, time, obs_id, event_id, intensity):
     """Event of one telescope, as read from its DL1 file"""
-    event = ArrayEventContainer()
+    event = SubarrayEventContainer()
     event.index.obs_id, event.index.event_id = obs_id, event_id
-    event.trigger.time = time
-    event.trigger.event_type = EventType.SUBARRAY
-    event.trigger.tels_with_trigger = np.array([tel_id])
-    event.trigger.tel[tel_id].time = time
-    event.trigger.tel[tel_id].event_type = EventType.SUBARRAY
-    event.dl1.tel[tel_id].parameters = ImageParametersContainer()
-    event.dl1.tel[tel_id].parameters.hillas.intensity = intensity
-    event.dl2.tel[tel_id]
-    event.monitoring.tel[tel_id].pointing.altitude = 70 * u.deg
-    event.monitoring.pointing.array_ra = 166.99 * u.deg
-    event.monitoring.pointing.array_dec = 38.1 * u.deg
+    event.dl0 = SubarrayDL0Container()
+    event.tel[tel_id].dl0 = TelescopeDL0Container()
+    event.tel[tel_id].dl1 = TelescopeDL1Container()
+    event.tel[tel_id].dl2 = TelescopeDL2Container()
+    event.tel[tel_id].monitoring.pointing = TelescopePointingContainer()
+    event.dl0.trigger.time = time
+    event.dl0.trigger.event_type = EventType.SUBARRAY
+    event.dl0.trigger.tels_with_trigger = np.array([tel_id])
+    event.tel[tel_id].dl0.trigger.time = time
+    event.tel[tel_id].dl0.trigger.event_type = EventType.SUBARRAY
+    event.tel[tel_id].dl1.parameters = ImageParametersContainer()
+    event.tel[tel_id].dl1.parameters.hillas.intensity = intensity
+    event.tel[tel_id].monitoring.pointing.altitude = 70 * u.deg
+    event.monitoring.pointing.ra = 166.99 * u.deg
+    event.monitoring.pointing.dec = 38.1 * u.deg
     return event
 
 
@@ -246,19 +260,19 @@ def test_combine(events):
     assert isinstance(stereo, SST1MArrayEventContainer)
     # ids of the reference telescope, time of the earliest telescope, SUBARRAY event
     assert (stereo.index.obs_id, stereo.index.event_id) == (202601201179, 25085157)
-    assert stereo.trigger.time == events[22].trigger.time
-    assert stereo.trigger.event_type == EventType.SUBARRAY
-    assert stereo.trigger.tels_with_trigger.tolist() == [21, 22]
+    assert stereo.dl0.trigger.time == events[22].dl0.trigger.time
+    assert stereo.dl0.trigger.event_type == EventType.SUBARRAY
+    assert stereo.dl0.trigger.tels_with_trigger.tolist() == [21, 22]
     for tel_id, event in events.items():
-        assert stereo.trigger.tel[tel_id].time == event.trigger.time
-        assert stereo.dl1.tel[tel_id] is event.dl1.tel[tel_id]
-        assert stereo.dl2.tel[tel_id] is event.dl2.tel[tel_id]
-        assert stereo.monitoring.tel[tel_id] is event.monitoring.tel[tel_id]
-        assert tel_id not in stereo.r0.tel and tel_id not in stereo.r1.tel
-    assert stereo.dl1.tel[22].parameters.hillas.intensity == 900.5
+        assert stereo.tel[tel_id].dl0.trigger.time == event.dl0.trigger.time
+        assert stereo.tel[tel_id].dl1 is event.tel[tel_id].dl1
+        assert stereo.tel[tel_id].dl2 is event.tel[tel_id].dl2
+        assert stereo.tel[tel_id].monitoring is event.tel[tel_id].monitoring
+        assert stereo.tel[tel_id].r0 is None and stereo.tel[tel_id].r1 is None
+    assert stereo.tel[22].dl1.parameters.hillas.intensity == 900.5
     # no stereo reconstruction, no array pointing (combine_array_pointing is not called)
-    assert len(stereo.dl2.stereo.geometry) == 0
-    assert np.isnan(stereo.monitoring.pointing.array_ra)
+    assert stereo.dl2 is None
+    assert np.isnan(stereo.monitoring.pointing.ra)
 
 
 def test_combine_needs_the_reference_telescope(events):
@@ -270,14 +284,14 @@ def test_combine_array_pointing(events):
     combiner = WhiteRabbitClosestCombiner()
     stereo = SST1MArrayEventContainer()
     combiner.combine_array_pointing(stereo, events)
-    assert u.isclose(stereo.monitoring.pointing.array_ra, 166.99 * u.deg)
-    events[22].monitoring.pointing.array_ra = 167 * u.deg
+    assert u.isclose(stereo.monitoring.pointing.ra, 166.99 * u.deg)
+    events[22].monitoring.pointing.ra = 167 * u.deg
     with pytest.raises(NotImplementedError):
         combiner.combine_array_pointing(SST1MArrayEventContainer(), events)
 
 
 def test_combine_simulation_not_implemented(events):
-    events[21].simulation = SimulatedEventContainer()
+    events[21].simulation = SubarraySimulationContainer()
     with pytest.raises(NotImplementedError, match="sim_telarray"):
         WhiteRabbitClosestCombiner().combine(events)
 
@@ -291,11 +305,11 @@ def test_combination_overridden_in_child_class(events):
 
     stereo = LowestTelescopeIds(reference_tel_id=22).combine(events)
     assert stereo.index.obs_id == 202601201179
-    assert stereo.trigger.tels_with_trigger.tolist() == [21, 22]
+    assert stereo.dl0.trigger.tels_with_trigger.tolist() == [21, 22]
 
 
 def test_to_sst1m_event(events):
     event = to_sst1m_event(events[22])
     assert isinstance(event, SST1MArrayEventContainer)
-    assert event.index is events[22].index and event.dl1 is events[22].dl1
+    assert event.index is events[22].index and event.tel is events[22].tel
     assert to_sst1m_event(event) is event

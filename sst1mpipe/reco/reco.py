@@ -434,8 +434,8 @@ def reco_misdirection(dl2, models_dir=None, config=None, telescope=None):
             rename_dict = {col: col.replace(tt, ttn) for col in cols_to_rename}
             dl2 = dl2.rename(columns=rename_dict)
 
-        dl2['log_camera_frame_hillas_intensity_tel1'] = np.log10(dl2['camera_frame_hillas_intensity_tel1'])
-        dl2['log_camera_frame_hillas_intensity_tel2'] = np.log10(dl2['camera_frame_hillas_intensity_tel2'])
+        dl2['log_hillas_intensity_tel1'] = np.log10(dl2['hillas_intensity_tel1'])
+        dl2['log_hillas_intensity_tel2'] = np.log10(dl2['hillas_intensity_tel2'])
 
     if telescope == 'stereo':
         features = config['misdirection_regression_features_stereo']
@@ -608,7 +608,7 @@ def apply_models(
             dl2['reco_disp_sign'] = disp_sign
 
             # NOTE: Be carefull with the units! - must be revisited for proper unit conversion!
-            disp_angle = dl2['camera_frame_hillas_psi'] * np.pi / 180
+            disp_angle = dl2['hillas_psi'] * np.pi / 180
 
             disp_vec = disp_vector(disp_norm, disp_angle, disp_sign)
 
@@ -647,8 +647,8 @@ def apply_models(
         dl2['reco_disp_dy'] = disp_vec[:, 1]
         dl2['reco_src_x'], dl2['reco_src_y'] = disp_to_pos(dl2.reco_disp_dx,
                                                             dl2.reco_disp_dy,
-                                                            dl2.camera_frame_hillas_x,
-                                                            dl2.camera_frame_hillas_y,
+                                                            dl2.hillas_fov_lon,
+                                                            dl2.hillas_fov_lat,
                                                             )
 
         # NOTE: Be carefull with the units! - must be revisited for proper unit conversion!
@@ -660,10 +660,10 @@ def apply_models(
         else:
             times = Time(dl2.local_time, format='unix', scale='utc')
 
-        src_pos_reco = reco_source_position_sky(dl2.camera_frame_hillas_x.values * u.m,
-                                                    dl2.camera_frame_hillas_y.values * u.m,
-                                                    dl2.reco_disp_dx.values * u.m,
-                                                    dl2.reco_disp_dy.values * u.m,
+        src_pos_reco = reco_source_position_sky(dl2.hillas_fov_lon.values * u.deg,
+                                                    dl2.hillas_fov_lat.values * u.deg,
+                                                    dl2.reco_disp_dx.values * u.deg,
+                                                    dl2.reco_disp_dy.values * u.deg,
                                                     dl2.equivalent_focal_length.values * u.m,
                                                     dl2.true_alt_tel.values * u.deg,
                                                     dl2.true_az_tel.values * u.deg,
@@ -757,7 +757,7 @@ def stereo_reconstruction(
     # Arrival direction reconstruction
 
     # NOTE: Be carefull with the units! - must be revisited for proper unit conversion!
-    disp_angle = params['camera_frame_hillas_psi'] * np.pi / 180
+    disp_angle = params['hillas_psi'] * np.pi / 180
 
     # Here we reconstruct both possible alt,az of the event for each telescope
     for sign in ['reco_disp_sign_p', 'reco_disp_sign_m']:
@@ -780,10 +780,10 @@ def stereo_reconstruction(
             mask = params['tel_id'] == tel
 
             src_pos_reco = reco_source_position_sky(
-                params[mask].camera_frame_hillas_x.values * u.m,
-                params[mask].camera_frame_hillas_y.values * u.m,
-                reco_disp_dx[mask] * u.m,
-                reco_disp_dy[mask] * u.m,
+                params[mask].hillas_fov_lon.values * u.deg,
+                params[mask].hillas_fov_lat.values * u.deg,
+                reco_disp_dx[mask] * u.deg,
+                reco_disp_dy[mask] * u.deg,
                 params[mask].equivalent_focal_length.values * u.m,
                 params[mask].true_alt_tel.values * u.deg,
                 params[mask].true_az_tel.values * u.deg,
@@ -923,14 +923,14 @@ def get_data_tel(params, tel=1):
         'reco_alt_sign_m',
         'reco_az_sign_p',
         'reco_az_sign_m',
-        "camera_frame_hillas_intensity",
-        "camera_frame_hillas_width",
-        "camera_frame_hillas_length",
+        "hillas_intensity",
+        "hillas_width",
+        "hillas_length",
         "leakage_intensity_width_2",
-        "camera_frame_hillas_wl",
-        "camera_frame_hillas_skewness",
-        "camera_frame_hillas_kurtosis",
-        "camera_frame_timing_slope"
+        "hillas_wl",
+        "hillas_skewness",
+        "hillas_kurtosis",
+        "timing_slope"
         ]]
 
     data_tel = data_tel.rename(
@@ -939,14 +939,14 @@ def get_data_tel(params, tel=1):
                             "reco_alt_sign_m": "reco_alt_sign_m_tel"+str(tel),
                             "reco_az_sign_p": "reco_az_sign_p_tel"+str(tel),
                             "reco_az_sign_m": "reco_az_sign_m_tel"+str(tel),
-                            "camera_frame_hillas_intensity": "camera_frame_hillas_intensity_tel"+str(tel),
-                            "camera_frame_hillas_width": "camera_frame_hillas_width_tel"+str(tel),
-                            "camera_frame_hillas_length": "camera_frame_hillas_length_tel"+str(tel),
+                            "hillas_intensity": "hillas_intensity_tel"+str(tel),
+                            "hillas_width": "hillas_width_tel"+str(tel),
+                            "hillas_length": "hillas_length_tel"+str(tel),
                             "leakage_intensity_width_2": "leakage_intensity_width_2_tel"+str(tel),
-                            "camera_frame_hillas_wl": "camera_frame_hillas_wl_tel"+str(tel),
-                            "camera_frame_hillas_skewness": "camera_frame_hillas_skewness_tel"+str(tel),
-                            "camera_frame_hillas_kurtosis": "camera_frame_hillas_kurtosis_tel"+str(tel),
-                            "camera_frame_timing_slope": "camera_frame_timing_slope_tel"+str(tel)
+                            "hillas_wl": "hillas_wl_tel"+str(tel),
+                            "hillas_skewness": "hillas_skewness_tel"+str(tel),
+                            "hillas_kurtosis": "hillas_kurtosis_tel"+str(tel),
+                            "timing_slope": "timing_slope_tel"+str(tel)
                             }
                 )
 

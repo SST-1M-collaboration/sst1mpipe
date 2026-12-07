@@ -118,7 +118,7 @@ def test_trigger_input_traces_match_the_waveforms(tel_id):
     """
     squared_error, n_traces = 0, 0
     for event in SST1MEventSource(input_url=TRANSITION_FILES[tel_id]):
-        r0 = event.r0.tel[tel_id]
+        r0 = event.tel[tel_id].r0
         camera = np.asarray(r0.trigger_input_traces).astype(np.int64)
         rebuilt = TriggerEmulator._compute_trigger_traces(r0.waveform[0], r0.pedestal, pixel_flags=r0.pixel_flags)
         np.testing.assert_array_equal(camera[:, BASELINE_SAMPLE], rebuilt[:, BASELINE_SAMPLE])
@@ -143,7 +143,7 @@ def test_patch7_output_from_camera_input(tel_id, path, threshold):
     emu = TriggerPatch7Emulator(subarray=get_subarray(), threshold=threshold)
     n_events = 0
     for event in SST1MEventSource(input_url=path, max_events=500):
-        r0 = event.r0.tel[tel_id]
+        r0 = event.tel[tel_id].r0
         output, _ = emu.trigger_output(r0.trigger_input_traces, tel_id)
         np.testing.assert_array_equal(output, np.asarray(r0.trigger_output_patch7).astype(bool))
         n_events += 1
@@ -216,8 +216,11 @@ def test_digicam_matrices_sums_are_exact():
 def test_missing_trigger_traces_are_refused():
     from sst1mpipe.io.containers import SST1MArrayEventContainer
 
+    from sst1mpipe.io.containers import SST1MR0CameraContainer
+
     event = SST1MArrayEventContainer()
-    event.r0.tel[22].trigger_input_traces = None   # what the reader stores
+    event.tel[22].r0 = SST1MR0CameraContainer()
+    event.tel[22].r0.trigger_input_traces = None   # what the reader stores
     with pytest.raises(ValueError, match="no trigger_input_traces"):
         tdscan().trigger_traces(event, 22)
 
@@ -226,8 +229,8 @@ def test_trigger_traces_are_uint8():
     """The trigger traces of the emulator are uint8: those of the camera, and those rebuilt from the waveforms"""
     event = next(iter(SST1MEventSource(input_url=TRANSITION_FILES[21], max_events=1)))
     traces = tdscan().trigger_traces(event, 21)
-    assert traces.dtype == np.uint8 and traces.shape == (432, event.r0.tel[21].waveform.shape[-1])
-    r0 = event.r0.tel[21]
+    assert traces.dtype == np.uint8 and traces.shape == (432, event.tel[21].r0.waveform.shape[-1])
+    r0 = event.tel[21].r0
     rebuilt = TriggerEmulator._compute_trigger_traces(r0.waveform[0], r0.pedestal, pixel_flags=r0.pixel_flags)
     assert rebuilt.dtype == np.uint8
 

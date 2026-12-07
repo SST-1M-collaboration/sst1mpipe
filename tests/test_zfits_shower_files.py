@@ -55,14 +55,14 @@ def events(zfits_file):
     with SST1MEventSource(zfits_file["path"]) as source:
         summary["swat_event_ids_available"] = source.swat_event_ids_available
         for event in source:
-            r0 = event.r0.tel[tel_id]
+            r0 = event.tel[tel_id].r0
             summary["obs_ids"].add(event.index.obs_id)
             summary["event_ids"].append(event.index.event_id)
-            summary["times"].append(event.trigger.time)
-            summary["tels_with_trigger"].add(tuple(event.trigger.tels_with_trigger))
-            summary["event_types"][(event.trigger.event_type, r0.event_type)] += 1
+            summary["times"].append(event.dl0.trigger.time)
+            summary["tels_with_trigger"].add(tuple(event.dl0.trigger.tels_with_trigger))
+            summary["event_types"][(event.dl0.trigger.event_type, r0.event_type)] += 1
             summary["consistent_times"] &= bool(
-                (r0.event_time == event.trigger.time) and (event.trigger.tel[tel_id].time == event.trigger.time)
+                (r0.event_time == event.dl0.trigger.time) and (event.tel[tel_id].dl0.trigger.time == event.dl0.trigger.time)
             )
             summary["shapes"].add(tuple(
                 (name, getattr(r0, name).shape, getattr(r0, name).dtype)
@@ -137,9 +137,9 @@ def test_cherenkov_signal_in_waveforms(zfits_file):
     max_signal = {EventType.SUBARRAY: [], EventType.SKY_PEDESTAL: []}
     with SST1MEventSource(zfits_file["path"]) as source:
         for event in source:
-            r0 = event.r0.tel[tel_id]
+            r0 = event.tel[tel_id].r0
             signal = r0.waveform[0] - r0.pedestal[:, np.newaxis]
-            max_signal[event.trigger.event_type].append(signal.max())
+            max_signal[event.dl0.trigger.event_type].append(signal.max())
 
     showers = np.array(max_signal[EventType.SUBARRAY])
     assert np.mean(showers > max(max_signal[EventType.SKY_PEDESTAL])) > 0.1
@@ -153,7 +153,7 @@ def test_process_zfits_file(zfits_file, tmp_path):
     run_process(zfits_file["path"], output, "--ProcessorTool.allowed_sb_types=UNKNOWN")
 
     n_events = zfits_file["n_showers"] + zfits_file["n_pedestals"]
-    trigger = read_table(output, "/dl1/event/subarray/trigger")
+    trigger = read_table(output, "/dl0/event/subarray/trigger")
     parameters = read_table(output, f"/dl1/event/telescope/parameters/tel_{tel_id:03d}")
     # the pedestal events are not written as events
     assert len(trigger) == len(parameters) == zfits_file["n_showers"]
@@ -164,7 +164,7 @@ def test_process_zfits_file(zfits_file, tmp_path):
     assert info[f"n_triggered_tel{tel_id - 20}"][0] == n_events
 
     # images of Cherenkov events survive the cleaning
-    intensity = parameters["camera_frame_hillas_intensity"]
+    intensity = parameters["hillas_intensity"]
     assert np.isfinite(intensity).sum() > 0
     assert np.all(intensity[np.isfinite(intensity)] > 0)
 
@@ -274,7 +274,7 @@ def test_dark_run_events(capsys):
 
     assert len(events) == 20
     assert {event.index.obs_id for event in events} == {202601190007}
-    assert {event.trigger.event_type for event in events} == {EventType.DARK_PEDESTAL}
+    assert {event.dl0.trigger.event_type for event in events} == {EventType.DARK_PEDESTAL}
     assert "is not a dark run" in capsys.readouterr().out
 
 
@@ -288,5 +288,5 @@ def test_dark_run_events_not_pedestal(monkeypatch, capsys):
     events = list(read_dark_run_events([path]))
 
     assert len(events) == FILES[21]["n_pedestals"]
-    assert {event.trigger.event_type for event in events} == {EventType.DARK_PEDESTAL}
+    assert {event.dl0.trigger.event_type for event in events} == {EventType.DARK_PEDESTAL}
     assert f"{FILES[21]['n_showers']} events of the dark run" in capsys.readouterr().out

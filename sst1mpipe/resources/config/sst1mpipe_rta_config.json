@@ -61,7 +61,6 @@
 
   "ImageProcessor": {
     "image_cleaner_type": "NSBImageCleaner",
-    "use_telescope_frame": false,
     "TailcutsImageCleaner": {
         "picture_threshold_pe": [
           ["type", "*", 1800]

@@ -64,14 +64,14 @@ def test_stereo_events(dl1_files, tmp_path, combiner_args):
     assert tool.counts["stereo"] == len(COINCIDENT_EVENTS)
 
     # the coincident events, with the ids of the reference telescope, SUBARRAY events
-    trigger = read_table(output, "/dl1/event/subarray/trigger")
+    trigger = read_table(output, "/dl0/event/subarray/trigger")
     assert trigger["event_id"].tolist() == sorted(COINCIDENT_EVENTS)
     assert np.all(trigger["obs_id"] == OBS_IDS[21])
     assert np.all(trigger["event_type"] == EventType.SUBARRAY.value)
     assert np.all(trigger["tels_with_trigger"])
 
     # trigger times of the telescopes; stereo event at the earliest one (tel 21 here)
-    telescope_trigger = read_table(output, "/dl1/event/telescope/trigger")
+    telescope_trigger = read_table(output, "/dl0/event/telescope/trigger")
     assert len(telescope_trigger) == 2 * len(COINCIDENT_EVENTS)
     times = {
         tel_id: get_trigger_time_ns({"trigger_time": telescope_trigger["time"][telescope_trigger["tel_id"] == tel_id]})
@@ -87,7 +87,7 @@ def test_stereo_events(dl1_files, tmp_path, combiner_args):
         parameters = read_table(output, f"/dl1/event/telescope/parameters/tel_{tel_id:03d}")
         mono = read_table(dl1_files[tel_id], f"/dl1/event/telescope/parameters/tel_{tel_id:03d}")
         mono = mono[np.isin(mono["event_id"], list(COINCIDENT_EVENTS))]
-        np.testing.assert_array_equal(parameters["camera_frame_hillas_intensity"], mono["camera_frame_hillas_intensity"])
+        np.testing.assert_array_equal(parameters["hillas_intensity"], mono["hillas_intensity"])
 
     with HDF5EventSource(output, config=NAN_POINTING_OUT_OF_RANGE) as source:
         assert source.subarray.tel_ids.tolist() == [21, 22]
@@ -95,9 +95,9 @@ def test_stereo_events(dl1_files, tmp_path, combiner_args):
         events = list(source)
     assert [event.index.event_id for event in events] == sorted(COINCIDENT_EVENTS)
     for event in events:
-        assert event.trigger.event_type == EventType.SUBARRAY
-        assert event.trigger.tels_with_trigger.tolist() == [21, 22]
-        assert sorted(event.dl1.tel) == [21, 22]
+        assert event.dl0.trigger.event_type == EventType.SUBARRAY
+        assert event.dl0.trigger.tels_with_trigger.tolist() == [21, 22]
+        assert sorted(tel_id for tel_id, tel_event in event.tel.items() if tel_event.dl1 is not None) == [21, 22]
 
 
 def test_keep_mono(dl1_files, tmp_path):
@@ -106,7 +106,7 @@ def test_keep_mono(dl1_files, tmp_path):
     n_mono = {tel_id: n_events(path, tel_id) - len(COINCIDENT_EVENTS) for tel_id, path in dl1_files.items()}
     assert tool.counts["mono_tel_021"] == n_mono[21] and tool.counts["mono_tel_022"] == n_mono[22]
 
-    trigger = read_table(output, "/dl1/event/subarray/trigger")
+    trigger = read_table(output, "/dl0/event/subarray/trigger")
     assert len(trigger) == len(COINCIDENT_EVENTS) + n_mono[21] + n_mono[22]
     # in time order, each event once
     assert np.all(np.diff(get_trigger_time_ns({"trigger_time": trigger["time"]})) >= 0)
@@ -124,7 +124,7 @@ def test_reference_telescope(dl1_files, tmp_path):
     """with tel 22 as reference: the same stereo events, with the obs_id of the run of tel 22"""
     output = tmp_path / "stereo_22.dl1.h5"
     run_stereo(dl1_files.values(), output, "--reference-tel=22", "--combiner=SWATEventIdCombiner")
-    trigger = read_table(output, "/dl1/event/subarray/trigger")
+    trigger = read_table(output, "/dl0/event/subarray/trigger")
     assert trigger["event_id"].tolist() == sorted(COINCIDENT_EVENTS)
     assert np.all(trigger["obs_id"] == OBS_IDS[22])
 
@@ -162,7 +162,7 @@ def test_data_writer_options(dl1_files, tmp_path):
     run_stereo(dl1_files.values(), output, "--DataWriter.write_dl1_parameters=False")
     with tables.open_file(output) as f:
         assert "/dl1/event/telescope/parameters" not in f
-        assert "/dl1/event/subarray/trigger" in f
+        assert "/dl0/event/subarray/trigger" in f
 
 
 def test_data_config(dl1_files, tmp_path):

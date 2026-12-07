@@ -56,7 +56,6 @@ def test_DBSCAN_configurable_from_image_processor():
 
     config = Config({"ImageProcessor": {
         "image_cleaner_type": "DBSCANImageCleaner",
-        "use_telescope_frame": False,
         "DBSCANImageCleaner": {
             "epsilon_r": [
                 ["id", 21, 38],

@@ -31,7 +31,7 @@ class ProcessorTool(Tool):
     R0R1Calibrator: the corrections which do not need the pedestal events (DigiCam pedestal,
     dc to p.e., window, bad pixels). The corrections which need them (voltage drop correction,
     dead pixels) are the camera calibration coefficients of the monitoring
-    (event.monitoring.tel[tel_id].camera.coefficients), applied by the CameraCalibrator. The
+    (event.tel[tel_id].monitoring.camera.coefficients), applied by the CameraCalibrator. The
     statistics of the calibrated images of the pedestal events are used by the NSBImageCleaner,
     which raises the picture threshold of the pixels with a high pedestal std.
 
@@ -233,8 +233,8 @@ class ProcessorTool(Tool):
             if not self.is_allowed(event):
                 self.n_skipped_events += 1
                 continue
-            self.n_triggered.update(event.trigger.tels_with_trigger)
-            is_pedestal = event.trigger.event_type in PEDESTAL_EVENT_TYPES
+            self.n_triggered.update(event.dl0.trigger.tels_with_trigger)
+            is_pedestal = event.dl0.trigger.event_type in PEDESTAL_EVENT_TYPES
             self.n_pedestal += is_pedestal
             if len(self.monitoring_sources) > 0 and not self.fill_monitoring(event):
                 self.n_events_without_monitoring += not is_pedestal
@@ -250,7 +250,7 @@ class ProcessorTool(Tool):
             self.add_raised_threshold_fraction(event)
             # the pedestal events are not written: fraction of them which survive the cleaning
             if is_pedestal:
-                self.n_survived_pedestals += any(np.any(dl1.image_mask) for dl1 in event.dl1.tel.values())
+                self.n_survived_pedestals += any(tel_event.dl1 is not None and np.any(tel_event.dl1.image_mask) for tel_event in event.tel.values())
                 continue
             if self.write_dl2:
                 self.shower_processor(event)
@@ -266,10 +266,14 @@ class ProcessorTool(Tool):
         """
         for monitoring_source in self.monitoring_sources:
             monitoring_source.fill_monitoring_container(event)
-        for tel_id in event.r0.tel:
-            monitoring = event.monitoring.tel[tel_id]
+        for tel_event in event.tel.values():
+            if tel_event.r0 is None:
+                continue
+            monitoring = tel_event.monitoring
             statistics = monitoring.camera.pixel_statistics
-            no_pointing = self._monitoring_pointing and not np.isfinite(monitoring.pointing.altitude)
+            no_pointing = self._monitoring_pointing and (
+                monitoring.pointing is None or not np.isfinite(monitoring.pointing.altitude)
+            )
             if statistics.pedestal_waveform.std is None or statistics.pedestal_image.std is None or no_pointing:
                 return False
         return True
@@ -282,8 +286,10 @@ class ProcessorTool(Tool):
         cleaner = self.image_processor.clean
         if not isinstance(cleaner, NSBImageCleaner):
             return
-        for tel_id in event.dl1.tel:
-            std = event.monitoring.tel[tel_id].camera.pixel_statistics.pedestal_image.std
+        for tel_id, tel_event in event.tel.items():
+            if tel_event.dl1 is None:
+                continue
+            std = event.tel[tel_id].monitoring.camera.pixel_statistics.pedestal_image.std
             if std is None:
                 continue
             raised = cleaner.pedestal_factor.tel[tel_id] * np.asarray(std) > cleaner.picture_threshold_pe.tel[tel_id]

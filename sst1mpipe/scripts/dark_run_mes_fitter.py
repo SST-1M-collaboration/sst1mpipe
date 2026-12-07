@@ -100,7 +100,7 @@ def read_dark_run_events(file_list, max_events=None):
         for event in source:
             if max_events is not None and n_events >= max_events:
                 break
-            if event.trigger.event_type != EventType.DARK_PEDESTAL:
+            if event.dl0.trigger.event_type != EventType.DARK_PEDESTAL:
                 n_not_pedestal += 1
                 continue
             n_events += 1
@@ -234,8 +234,8 @@ class mes_fitter:
         data_stream = read_dark_run_events(self.file_list, max_events=self.max_evt)
 
         for ii,event in enumerate(data_stream):
-                tel = event.trigger.tels_with_trigger[0]
-                r0data = event.r0.tel[tel]
+                tel = event.dl0.trigger.tels_with_trigger[0]
+                r0data = event.tel[tel].r0
 
 
                 tot_evts +=1

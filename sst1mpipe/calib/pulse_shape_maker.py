@@ -167,12 +167,12 @@ class shape_maker:
         tot_evts = 0
 
         for ii,event in enumerate(data_stream):
-            #for tel in event.trigger.tels_with_trigger:
+            #for tel in event.dl0.trigger.tels_with_trigger:
                 tel = self.tel+20
                 if self.isMC:
-                    r0data = event.r0.tel[tel]
+                    r0data = event.tel[tel].r0
                 else:
-                    r0data = event.r0.tel[tel]
+                    r0data = event.tel[tel].r0
 
                 if ii==0 and not self.isMC:
                     self.T0 = r0data.event_time / 1e9
@@ -190,7 +190,7 @@ class shape_maker:
                     wfs = (r0data.waveform[0].T - mcdata.pedestal/50.+self.bshift).T
 
                 else:
-                    if event.trigger.event_type in PEDESTAL_EVENT_TYPES:
+                    if event.dl0.trigger.event_type in PEDESTAL_EVENT_TYPES:
                         if self.dark_baselines is None:
                             Qsum = (r0data.waveform[0].T[20:35]+self.bshift - r0data.pedestal).sum(axis=0)
                             wfs = (r0data.waveform[0].T+self.bshift - r0data.pedestal).T

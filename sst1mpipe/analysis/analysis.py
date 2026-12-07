@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from astropy.coordinates import AltAz, Angle, SkyCoord, SkyOffsetFrame
 from astropy.time import Time
-from ctapipe.coordinates import CameraFrame
+from ctapipe.coordinates import TelescopeFrame
 from gammapy.data import DataStore
 from gammapy.stats import WStatCountsStatistic
 
@@ -85,21 +85,19 @@ def get_camera_frame(data, location):
 
     Returns
     -------
-    ctapipe.coordinates.CameraFrame
+    ctapipe.coordinates.TelescopeFrame
+        field of view frame of the image parameters (deg)
 
     """
 
     horizon_frame = AltAz(location=location, obstime=Time(data.local_time, format='unix', scale='utc'))
-    focal = np.array(data["equivalent_focal_length"])[0] * u.m
-    logging.info('Focal length used: {}'.format(np.array(data["equivalent_focal_length"])[0]))
     ponting_coords = SkyCoord(
         alt = np.array(data['true_alt_tel'])*u.deg,
         az = np.array(data['true_az_tel'])*u.deg,
         frame=horizon_frame
         )
 
-    camera_frame = CameraFrame(
-        focal_length=focal,
+    camera_frame = TelescopeFrame(
         telescope_pointing=ponting_coords,
         obstime=horizon_frame.obstime,
         location=horizon_frame.location)
@@ -116,7 +114,7 @@ def add_source_xy(data, source=None, camera_frame=None):
     ----------
     data: pandas.DataFrame with DL2 table
     source: astropy.coordinates.SkyCoord
-    camera_frame: ctapipe.coordinates.CameraFrame
+    camera_frame: ctapipe.coordinates.TelescopeFrame
 
     Returns
     -------
@@ -125,8 +123,8 @@ def add_source_xy(data, source=None, camera_frame=None):
     """
 
     source_camera_pos = source.transform_to(camera_frame)
-    data['source_x'] = source_camera_pos.x.value
-    data['source_y'] = source_camera_pos.y.value
+    data['source_x'] = source_camera_pos.fov_lon.to_value(u.deg)
+    data['source_y'] = source_camera_pos.fov_lat.to_value(u.deg)
 
     return data
 
@@ -332,7 +330,7 @@ def get_theta_off(
     data: astropy.table.Table
     n_off: int
     horizon_frame: astropy.coordinates.AltAz
-    camera_frame: ctapipe.coordinates.CameraFrame
+    camera_frame: ctapipe.coordinates.TelescopeFrame
     plot: bool
 
     Returns
@@ -366,8 +364,8 @@ def get_theta_off(
             off_source_position[1].name = 'source_y'
 
             off_altaz = camera_to_altaz(
-                np.array(off_source_position[0]) * u.m,
-                np.array(off_source_position[1]) * u.m,
+                np.array(off_source_position[0]) * u.deg,
+                np.array(off_source_position[1]) * u.deg,
                 horizon_frame=horizon_frame,
                 camera_frame=camera_frame
             )
@@ -417,7 +415,7 @@ def camera_to_altaz(
     pos_x: numpy.ndarray
     pos_y: numpy.ndarray
     horizon_frame: astropy.coordinates.AltAz
-    camera_frame: ctapipe.coordinates.CameraFrame
+    camera_frame: ctapipe.coordinates.TelescopeFrame
 
     Returns
     -------
@@ -425,7 +423,7 @@ def camera_to_altaz(
 
     """
 
-    camera_coord = SkyCoord(pos_x, pos_y, frame=camera_frame)
+    camera_coord = SkyCoord(fov_lon=pos_x, fov_lat=pos_y, frame=camera_frame)
     horizon = camera_coord.transform_to(horizon_frame)
 
     return horizon

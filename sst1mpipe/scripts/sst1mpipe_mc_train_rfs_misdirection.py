@@ -86,8 +86,8 @@ def main():
 
         # These features are missing in DL2, we need to add them
         if tel == 'stereo':
-            dl2_gamma['log_camera_frame_hillas_intensity_tel1'] = np.log10(dl2_gamma['camera_frame_hillas_intensity_tel1'])
-            dl2_gamma['log_camera_frame_hillas_intensity_tel2'] = np.log10(dl2_gamma['camera_frame_hillas_intensity_tel2'])
+            dl2_gamma['log_hillas_intensity_tel1'] = np.log10(dl2_gamma['hillas_intensity_tel1'])
+            dl2_gamma['log_hillas_intensity_tel2'] = np.log10(dl2_gamma['hillas_intensity_tel2'])
 
         logging.info('Training misdirection Random Forests for Telescope %s', tel)
         train_rf_misdirection(dl2_gamma, config=config, outdir=outdir, telescope=tel, plot=plot)

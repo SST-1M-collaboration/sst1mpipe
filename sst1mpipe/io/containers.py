@@ -1,6 +1,6 @@
 """
-Containers of the SST-1M data. The events are ctapipe `~ctapipe.containers.ArrayEventContainer`
-(`SST1MArrayEventContainer`) with the DigiCam specific raw data (R0) and the statistics of
+Containers of the SST-1M data. The events are ctapipe `~ctapipe.containers.SubarrayEventContainer`
+(`SST1MArrayEventContainer`, telescope events `SST1MTelescopeEventContainer`) with the DigiCam specific raw data (R0) and the statistics of
 the ADC samples of the pedestal events in the camera monitoring. The other data levels follow ctapipe.
 The PyTables descriptions are those of the tables written by sst1mpipe in the DL1/DL2 files.
 """
@@ -10,16 +10,15 @@ from functools import partial
 import numpy as np
 from astropy.time import TimeDelta
 from ctapipe.containers import (
-    ArrayEventContainer,
     CameraMonitoringContainer,
     ChunkStatisticsContainer,
     EventType,
-    MonitoringContainer,
     ObservationBlockContainer,
     PixelStatisticsContainer,
-    R0CameraContainer,
-    R0Container,
+    SubarrayEventContainer,
+    TelescopeEventContainer,
     TelescopeMonitoringContainer,
+    TelescopeR0Container,
 )
 from ctapipe.core import Container, Field, Map
 
@@ -36,11 +35,10 @@ __all__ = [
     "DigicamCardType",
     "PEDESTAL_EVENT_TYPES",
     "SST1MR0CameraContainer",
-    "SST1MR0Container",
     "SST1MPixelStatisticsContainer",
     "SST1MCameraMonitoringContainer",
     "SST1MTelescopeMonitoringContainer",
-    "SST1MMonitoringContainer",
+    "SST1MTelescopeEventContainer",
     "SST1MArrayEventContainer",
     "to_sst1m_event",
     "SST1MObservationBlockContainer",
@@ -76,7 +74,7 @@ class CameraEventType(Flag):
     ``PATCH7|MUON_TRIGGER``.
 
     The readers (`~sst1mpipe.io.sst1m_event_source.SST1MEventSource`, `~sst1mpipe.io.zmq_event_source.ZMQEventSource`) store it in
-    ``event.r0.tel[tel_id].event_type``: the container converts the integer of the file or
+    ``event.tel[tel_id].r0.event_type``: the container converts the integer of the file or
     stream to a ``CameraEventType``.
 
     Notes
@@ -86,7 +84,7 @@ class CameraEventType(Flag):
     - ``UNKNOWN`` (0) is in every event type, as the empty mask of a ``Flag``: test
       ``not event_type`` for an event without any bit.
     - A bit which is not a member (bits 8 to 15, above 17) raises a ``ValueError``.
-    - The ctapipe event type of the event (``event.trigger.event_type``) is a pedestal event for
+    - The ctapipe event type of the event (``event.dl0.trigger.event_type``) is a pedestal event for
       an event type equal to ``INTERNAL``, ``SUBARRAY`` otherwise, see
       ``sst1mpipe.io.sst1m_event_source.camera_event_type_to_event_type``.
 
@@ -95,7 +93,7 @@ class CameraEventType(Flag):
     Test the trigger conditions of an event, e.g. of type 5:
 
     >>> from sst1mpipe.io.containers import CameraEventType
-    >>> event_type = CameraEventType(5)  # e.g. event.r0.tel[tel_id].event_type
+    >>> event_type = CameraEventType(5)  # e.g. event.tel[tel_id].r0.event_type
     >>> event_type
     <CameraEventType.PATCH7|MUON_TRIGGER: 5>
     >>> CameraEventType.PATCH7 in event_type, CameraEventType.MUON_TRIGGER in event_type
@@ -154,10 +152,10 @@ class DigicamCardType(IntEnum):
 PEDESTAL_EVENT_TYPES = (EventType.SKY_PEDESTAL, EventType.DARK_PEDESTAL, EventType.ELECTRONIC_PEDESTAL)
 
 
-class SST1MR0CameraContainer(R0CameraContainer):
+class SST1MR0CameraContainer(TelescopeR0Container):
     """
     Raw data of a single SST-1M telescope: the ctapipe
-    `~ctapipe.containers.R0CameraContainer` (``waveform`` of shape
+    `~ctapipe.containers.TelescopeR0Container` (``waveform`` of shape
     (n_channels, n_pixels, n_samples), n_channels = 1 for DigiCam)
     with the DigiCam specific information.
 
@@ -184,17 +182,6 @@ class SST1MR0CameraContainer(R0CameraContainer):
     @event_type.setter
     def event_type(self, value):
         self._event_type = CameraEventType(value)
-
-
-class SST1MR0Container(R0Container):
-    """
-    Raw data of the SST-1M telescopes
-    """
-
-    tel = Field(
-        default_factory=partial(Map, SST1MR0CameraContainer),
-        description="map of tel_id to SST1MR0CameraContainer",
-    )
 
 
 class SST1MPixelStatisticsContainer(PixelStatisticsContainer):
@@ -241,10 +228,16 @@ class SST1MTelescopeMonitoringContainer(TelescopeMonitoringContainer):
     )
 
 
-class SST1MMonitoringContainer(MonitoringContainer):
-    tel = Field(
-        default_factory=partial(Map, SST1MTelescopeMonitoringContainer),
-        description="map of tel_id to SST1MTelescopeMonitoringContainer",
+class SST1MTelescopeEventContainer(TelescopeEventContainer):
+    """
+    ctapipe telescope event with the SST-1M raw data (DigiCam specific R0 fields, ``None`` if the
+    event has no R0 data) and the SST-1M monitoring (statistics of the ADC samples of the pedestal events)
+    """
+
+    r0 = Field(None, description="Raw data of the SST-1M telescope", type=SST1MR0CameraContainer)
+    monitoring = Field(
+        default_factory=SST1MTelescopeMonitoringContainer,
+        description="Monitoring data of the SST-1M telescope",
     )
 
 
@@ -322,13 +315,17 @@ class SST1MObservationBlockContainer(ObservationBlockContainer):
     )
 
 
-class SST1MArrayEventContainer(ArrayEventContainer):
+class SST1MArrayEventContainer(SubarrayEventContainer):
     """
-    ctapipe array event with the SST-1M raw data (DigiCam specific R0 fields)
-    and the SST-1M monitoring (statistics of the ADC samples of the pedestal events)
+    ctapipe subarray event whose telescope events are `SST1MTelescopeEventContainer`: the SST-1M
+    raw data (DigiCam specific R0 fields) and the SST-1M monitoring (statistics of the ADC samples
+    of the pedestal events)
     """
-    r0 = Field(default_factory=SST1MR0Container, description="Raw data of the SST-1M telescopes")
-    monitoring = Field(default_factory=SST1MMonitoringContainer, description="Monitoring data")
+
+    tel = Field(
+        default_factory=partial(Map, SST1MTelescopeEventContainer),
+        description="map of tel_id to SST1MTelescopeEventContainer",
+    )
 
 
 def to_sst1m_event(event):
@@ -337,11 +334,11 @@ def to_sst1m_event(event):
 
     Used for the mono events written by ``sst1mpipe-stereo --keep-mono``: the events read from the
     DL1 files by the ctapipe `~ctapipe.io.HDF5EventSource` are ctapipe
-    `~ctapipe.containers.ArrayEventContainer`.
+    `~ctapipe.containers.SubarrayEventContainer`.
 
     Parameters
     ----------
-    event : ctapipe.containers.ArrayEventContainer
+    event : ctapipe.containers.SubarrayEventContainer
         Event, e.g. read by the HDF5EventSource.
 
     Returns

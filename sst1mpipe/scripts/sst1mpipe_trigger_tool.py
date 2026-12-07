@@ -107,7 +107,7 @@ class TriggerTool(Tool):
             total=self.event_source.max_events,
             disable=not self.progress_bar,
         ):
-            for tel_id in event.r0.tel.keys():
+            for tel_id in [tel_id for tel_id, tel_event in event.tel.items() if tel_event.r0 is not None]:
                 self.writer.write(f"tel_{tel_id:03d}", [self.emulate(event, tel_id)])
 
     def emulate(self, event, tel_id):
@@ -126,7 +126,7 @@ class TriggerTool(Tool):
             obs_id=event.index.obs_id,
             event_id=event.index.event_id,
             tel_id=tel_id,
-            event_type=int(event.r0.tel[tel_id].event_type.value) if not self.event_source.is_simulation else -1,
+            event_type=int(event.tel[tel_id].r0.event_type.value) if not self.event_source.is_simulation else -1,
             trigger_traces=traces.astype(np.uint8),
             patch7_max=int(patch7_scores.max()),
             patch7=bool(patch7_output.any()),
@@ -140,7 +140,7 @@ class TriggerTool(Tool):
         self.counts[tel_id, "tdscan"] += result.tdscan
 
         if self.compare_camera:
-            camera_output = event.r0.tel[tel_id].trigger_output_patch7
+            camera_output = event.tel[tel_id].r0.trigger_output_patch7
             if camera_output is None:
                 raise ValueError(
                     f"Telescope {tel_id}: no trigger_output_patch7 in this file (None in the R0 data), "

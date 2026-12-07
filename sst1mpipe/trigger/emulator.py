@@ -103,10 +103,10 @@ class TriggerEmulator(TelescopeComponent):
         of the simtel file. Real data: the ``trigger_input_traces`` of the R0 data.
         """
         if event.simulation is not None:
-            waveform = event.r0.tel[tel_id].waveform[0]
+            waveform = event.tel[tel_id].r0.waveform[0]
             return self._compute_trigger_traces(waveform, pedestal[0])
 
-        traces = event.r0.tel[tel_id].trigger_input_traces
+        traces = event.tel[tel_id].r0.trigger_input_traces
         if traces is None:
             raise ValueError(
                 f"Telescope {tel_id}: no trigger_input_traces in this file (None in the R0 data), "

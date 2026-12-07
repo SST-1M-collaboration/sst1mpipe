@@ -42,6 +42,7 @@ class PedestalWaveformAggregator(StatisticsAggregator):
     - mean, median: mean and median over the events of the mean of the samples (baseline)
     - std: mean over the events of the std of the samples (noise, used for the voltage drop
       correction and the dead pixels)
+    - quantiles (q05 ... q95): quantiles over the events of the mean of the samples
     """
 
     def _compute_stats(self, data, masked_elements_of_sample) -> ChunkStatisticsContainer:
@@ -50,7 +51,9 @@ class PedestalWaveformAggregator(StatisticsAggregator):
             mask = np.broadcast_to(masked_elements_of_sample, np.shape(data))
         data = np.ma.masked_invalid(np.ma.array(data, mask=mask))
         means, stds = data[:, 0], data[:, 1]
+        quantiles = np.nanquantile(np.ma.filled(means.astype(float), np.nan), list(self._QUANTILES.values()), axis=0)
         return ChunkStatisticsContainer(
+            **dict(zip(self._QUANTILES, quantiles, strict=True)),
             n_events=np.count_nonzero(~np.ma.getmaskarray(means), axis=0),
             mean=np.ma.filled(np.ma.mean(means, axis=0), np.nan),
             median=np.ma.filled(np.ma.median(means, axis=0), np.nan),
