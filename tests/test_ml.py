@@ -387,6 +387,18 @@ def test_instrument_sensitivities(name):
     assert np.all((row["ENERG_LO"].ravel() < energy) & (energy < row["ENERG_HI"].ravel()))
 
 
+@pytest.mark.parametrize("site, zenith, minimum", [("north", 20, 1.576e-13), ("south", 20, 9.324e-14),
+                                                   ("north", 60, 2.739e-13), ("south", 60, 1.697e-13)])
+def test_ctao_prod5_reference(site, zenith, minimum):
+    """CTAO prod5 (DiffSens, EffectiveAreaEtrue, AngResEtrue of the ROOT files of the release): best sensitivity"""
+    from sst1mpipe.performance.irf_plots import REFERENCE_DIRECTORY, read_irf_directory
+
+    data = read_irf_directory(REFERENCE_DIRECTORY / "ctao_prod5" / site / f"ze{zenith}")
+    assert set(data) == {"aeff", "angular", "sensitivity"}
+    sensitivity = data["sensitivity"]["ENERGY_FLUX_SENSITIVITY"].to_value("erg cm-2 s-1")
+    assert np.nanmin(sensitivity) == pytest.approx(minimum, rel=1e-3)
+
+
 def test_cut_without_n_events():
     """the cuts of the optimization of the sensitivity have no n_events: all the bins drawn"""
     from astropy.table import QTable
