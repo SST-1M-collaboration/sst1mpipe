@@ -1,9 +1,8 @@
 """
-IRFs with the ctapipe IRF tools as in the SST-1M Crab paper (arXiv:2506.01733):
-
-- `GlobalThetaPercentileCuts`: the cuts of the paper (Sec. 5.3), a gammaness cut keeping a fraction of
-  the gammas in each reconstructed energy bin and one theta cut for all the energies, keeping a
-  fraction of the gammas left by the gammaness cut
+Cut optimization of the SST-1M Crab paper (arXiv:2506.01733), as ``ctapipe.irf.optimize``:
+`GlobalThetaPercentileCuts`, the cuts of the paper (Sec. 5.3), a gammaness cut keeping a fraction of
+the gammas in each reconstructed energy bin and one theta cut for all the energies, keeping a
+fraction of the gammas left by the gammaness cut
 """
 import operator
 

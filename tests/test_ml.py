@@ -154,7 +154,7 @@ def test_optimize_event_selection(models, dl1_files, tmp_path):
     from pyirf.spectral import CRAB_MAGIC_JHEAP2015
 
     from sst1mpipe.resources import CONFIG_DIR
-    from sst1mpipe.scripts.sst1mpipe_irf_tools import SST1MEventSelectionOptimizer
+    from sst1mpipe.scripts.optimize_event_selection import SST1MEventSelectionOptimizer
 
     directory, _ = models
     reconstructors = [arg for path in sorted((directory / "nsb100").glob("*.pkl")) for arg in ("-r", str(path))]
