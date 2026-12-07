@@ -22,7 +22,7 @@ from astropy.table import QTable
 
 from pyirf.spectral import CRAB_MAGIC_JHEAP2015
 
-from sst1mpipe.ml.plots import COLORS, LIMITS, MUTED, figure, save
+from sst1mpipe.visualization.utils import COLORS, LIMITS, MUTED, figure, save
 
 __all__ = ["IRF_LIMITS", "REFERENCE_DIRECTORY", "read_irf_directory", "write_reference_directory", "plot_irfs",
            "plot_gamma_hadron_separation"]
@@ -30,7 +30,7 @@ __all__ = ["IRF_LIMITS", "REFERENCE_DIRECTORY", "read_irf_directory", "write_ref
 #: published performance in IRF directories (scripts/reference)
 REFERENCE_DIRECTORY = Path(__file__).parents[1] / "resources" / "reference"
 
-#: axis limits of the IRF figures, in addition to the ones of the models (`sst1mpipe.ml.plots.LIMITS`)
+#: axis limits of the IRF figures, in addition to the ones of the models (`sst1mpipe.visualization.utils.LIMITS`)
 IRF_LIMITS = {
     **LIMITS,
     "energy": (0.1, 1e3),  # TeV, true and reconstructed energy

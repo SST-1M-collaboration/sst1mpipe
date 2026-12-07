@@ -185,10 +185,10 @@ DL2 MC to IRFs
 
 The IRFs are made with the tools of ctapipe, through their sst1mpipe versions, from the DL2 of
 ``sst1mpipe-apply-models`` (point gammas, diffuse gammas for the full enclosure IRFs, diffuse protons).
-The sst1mpipe versions weight the events with the spectra of the SST-1M Crab paper (arXiv:2506.01733):
-the Crab Nebula of MAGIC (``--crab MAGIC``, default; ``HEGRA`` as ctapipe), and the protons weighted to
-protons + helium of DAMPE (``--background p_he``, default; ``protons`` as ctapipe). The relative
-sensitivity (% Crab) is relative to the Crab of MAGIC.
+The sst1mpipe versions weight the events with the spectra of the SST-1M Crab paper (arXiv:2506.01733)
+by default: the Crab Nebula of MAGIC (``gamma_target_spectrum: CRAB_MAGIC_JHEAP2015``) and the protons
+weighted to protons + helium of DAMPE (``proton_target_spectrum: DAMPE_P_HE_SPECTRUM``). The relative
+sensitivity (% Crab) is relative to the gamma target spectrum.
 
 1. ``sst1mpipe-optimize-event-selection``: gammaness and direction (theta) cuts, written to ``cuts.fits``:
 
@@ -205,6 +205,16 @@ sensitivity (% Crab) is relative to the Crab of MAGIC.
    energy dispersion, PSF or ``RAD_MAX``, background) in the GADF format of gammapy, and the
    benchmarks (energy bias and resolution, angular resolution, sensitivity in 50 h).
    Point-like IRFs: ``--spatial-selection-applied --DefaultFoVOffsetBins.fov_offset_n_bins=1``.
+   The background of the sensitivity is the density of the gamma-like protons between
+   ``Sensitivity2dMaker.fov_offset_min`` and ``Sensitivity2dMaker.fov_offset_max`` from the camera center,
+   around the on-axis point source (as sst1mpipe < 0.9 and the SST-1M Crab paper), scaled to the size of the
+   ON region; the IRFs keep the offset bins of ``DefaultFoVOffsetBins``. The sensitivity of an energy bin is
+   computed only with at least ``MinimumStatisticsSensitivity2dMaker.min_simulated_signal`` simulated gammas
+   and ``MinimumStatisticsSensitivity2dMaker.min_simulated_background`` simulated protons left after the cuts:
+
+   .. literalinclude:: ../sst1mpipe/resources/config/sst1mpipe_compute_irf.yaml
+      :language: yaml
+      :start-at: Sensitivity2dMaker:
 
 .. code-block:: console
 

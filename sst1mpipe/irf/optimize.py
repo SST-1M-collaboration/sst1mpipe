@@ -1,46 +1,23 @@
 """
-IRFs with the ctapipe IRF tools as in the SST-1M Crab paper (arXiv:2506.01733):
-
-- `use_spectra`: the spectra of the event weights of the ctapipe tools, the Crab Nebula of MAGIC
-  (log-parabola of Aleksić et al. 2015, ``CRAB_MAGIC_JHEAP2015`` of pyirf, Sec. 5.1, 5.3 of the paper)
-  in place of HEGRA, and the protons weighted to protons + helium (DAMPE, ``DAMPE_P_He_SPECTRUM``)
-- `GlobalThetaPercentileCuts`: the cuts of the paper (Sec. 5.3), a gammaness cut keeping a fraction of
-  the gammas in each reconstructed energy bin and one theta cut for all the energies, keeping a
-  fraction of the gammas left by the gammaness cut
-- `FixedThetaCuts`: the gammaness cut of `GlobalThetaPercentileCuts` and a fixed theta cut for all the
-  energies (``theta_cut``, 0.2 deg: the cut of the analysis of the paper with sst1mpipe < 0.9,
-  ``global_theta_cut``)
-
-ctapipe has fixed names for its spectra (``Spectra``): ``CRAB_HEGRA`` and ``IRFDOC_PROTON_SPECTRUM`` of
-the configurations are these spectra in the sst1mpipe tools (``sst1mpipe-optimize-event-selection``,
-``sst1mpipe-compute-irf``).
+Cut optimization of the SST-1M Crab paper (arXiv:2506.01733), as ``ctapipe.irf.optimize``:
+`GlobalThetaPercentileCuts`, the cuts of the paper (Sec. 5.3), a gammaness cut keeping a fraction of
+the gammas in each reconstructed energy bin and one theta cut for all the energies, keeping a
+fraction of the gammas left by the gammaness cut; `FixedThetaCuts`, the same gammaness cut and a fixed
+theta cut for all the energies (``theta_cut``, 0.2 deg: the cut of the analysis of the paper with
+sst1mpipe < 0.9, ``global_theta_cut``)
 """
 import operator
 
 import astropy.units as u
 import numpy as np
-from ctapipe.irf import spectra
 from ctapipe.core.traits import AstroQuantity
 from ctapipe.irf.optimize import PercentileCuts
 from pyirf.cuts import evaluate_binned_cut
-from pyirf.spectral import CRAB_HEGRA, CRAB_MAGIC_JHEAP2015, DAMPE_P_He_SPECTRUM, IRFDOC_PROTON_SPECTRUM
 
-__all__ = ["CRAB_SPECTRA", "BACKGROUND_SPECTRA", "FixedThetaCuts", "GlobalThetaPercentileCuts", "use_spectra"]
-
-#: Crab Nebula spectrum of ``CRAB_HEGRA`` in the ctapipe IRF tools
-CRAB_SPECTRA = {"MAGIC": CRAB_MAGIC_JHEAP2015, "HEGRA": CRAB_HEGRA}
-#: proton spectrum of ``IRFDOC_PROTON_SPECTRUM`` in the ctapipe IRF tools: p_he (protons + helium), protons
-BACKGROUND_SPECTRA = {"p_he": DAMPE_P_He_SPECTRUM, "protons": IRFDOC_PROTON_SPECTRUM}
-
-
-def use_spectra(crab="MAGIC", background="p_he"):
-    """
-    Spectra of the event weights of the ctapipe IRF tools (``ctapipe.irf.spectra.SPECTRA``, global):
-    ``CRAB_HEGRA`` -> the Crab spectrum ``crab`` (`CRAB_SPECTRA`), ``IRFDOC_PROTON_SPECTRUM`` -> the proton
-    spectrum ``background`` (`BACKGROUND_SPECTRA`)
-    """
-    spectra.SPECTRA[spectra.Spectra.CRAB_HEGRA] = CRAB_SPECTRA[crab]
-    spectra.SPECTRA[spectra.Spectra.IRFDOC_PROTON_SPECTRUM] = BACKGROUND_SPECTRA[background]
+__all__ = [
+    "FixedThetaCuts",
+    "GlobalThetaPercentileCuts",
+]
 
 
 class GlobalThetaPercentileCuts(PercentileCuts):

@@ -47,7 +47,7 @@ class DBSCANImageCleaner(ImageCleaner):
         self._precompute_distances()
 
     def __call__(
-        self, tel_id: int, image: np.ndarray, arrival_times: np.ndarray = None
+        self, tel_id: int, image: np.ndarray, arrival_times: np.ndarray = None, *, monitoring=None
     ) -> np.ndarray:
 
         mask = clean_dbscan_fast(
@@ -113,7 +113,7 @@ class TimeDBSCANImageCleaner(ImageCleaner):
         self._precompute_distances_squared()
 
     def __call__(
-        self, tel_id: int, image: np.ndarray, arrival_times: np.ndarray
+        self, tel_id: int, image: np.ndarray, arrival_times: np.ndarray, *, monitoring=None
     ) -> np.ndarray:
 
         times = arrival_times / self.epsilon_t.tel[tel_id]
@@ -169,7 +169,7 @@ class DBSCANTimeImageCleaner(ImageCleaner):
 
         super().__init__(subarray, config, parent, **kwargs)
 
-    def __call__(self, tel_id: int, image: np.ndarray, arrival_times: np.ndarray) -> np.ndarray:
+    def __call__(self, tel_id: int, image: np.ndarray, arrival_times: np.ndarray, *, monitoring=None) -> np.ndarray:
 
         times = arrival_times / self.epsilon_t.tel[tel_id]
         d = np.abs(times[:, None] - times[None, :])
@@ -215,7 +215,7 @@ class DBSCANImageCleaner3D(ImageCleaner):
         self._precompute_distances()
 
     def __call__(
-        self, tel_id: int, waveform: np.ndarray, arrival_times=None
+        self, tel_id: int, waveform: np.ndarray, arrival_times=None, *, monitoring=None
     ) -> np.ndarray:
 
         mask = clean_dbscan_fast(
