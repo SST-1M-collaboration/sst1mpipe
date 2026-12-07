@@ -15,7 +15,7 @@ sst1mpipe tool                           ctapipe tool                           
 ``sst1mpipe-train-particle-classifier``  ``ctapipe-train-particle-classifier``      plots: feature importances, gammaness, ROC curves
                                                                                     (all energies and per true energy)
 ``sst1mpipe-train-disp-reconstructor``   ``ctapipe-train-disp-reconstructor``       plots: feature importances, disp norm, sign accuracy
-``sst1mpipe-apply-models``               ``ctapipe-apply-models``                   pointing of the target if no telescope pointing
+``sst1mpipe-apply-models``               ``ctapipe-apply-models``                   model of the simulated telescope for each
 =======================================  =========================================  ===================================================
 
 Input: DL1 with the telescope frame parameters
@@ -123,10 +123,8 @@ Application
     sst1mpipe-apply-models -i run.dl1.h5 -o run.dl2.h5 -r models/nsb100/energy_regressor.pkl \
         -r models/nsb100/particle_classifier.pkl -r models/nsb100/disp_reconstructor.pkl
 
-The pointing of the telescopes is in the simulations, and in the data processed with the monitoring
-data (interpolated at the time of each event). Without it (data processed without monitoring
-data), the pointing of the target (RA/Dec of the run) transformed into alt/az at the time of each
-event is used, with a warning.
+The models of the simulated telescopes 1 and 2 are applied to the data telescopes 21 and 22
+(``model_telescopes``).
 
 Differences with the random forests of sst1mpipe
 ------------------------------------------------

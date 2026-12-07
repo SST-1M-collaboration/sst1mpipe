@@ -4,17 +4,15 @@ import astropy.units as u
 import numpy as np
 import pytest
 import tables
-from astropy.coordinates import AltAz, EarthLocation, SkyCoord, angular_separation
-from astropy.time import Time
-from astropy.table import Table, join
-from ctapipe.containers import CoordinateFrameType
+from astropy.coordinates import angular_separation
+from astropy.table import join
 from ctapipe.core import run_tool
 from ctapipe.io import read_table
 from ctapipe.reco import Reconstructor
 
 from conftest import OBSERVATION_RUNS, monitoring_source_args, run_process
 from sst1mpipe.resources import DATA_CONFIG_FILE, MC_CONFIG_FILES, STEREO_TRAIN_CONFIG_FILE, TEST_DATA_DIR, TRAIN_CONFIG_FILES
-from sst1mpipe.scripts.sst1mpipe_apply_models_tool import ApplyModels, add_telescope_pointing
+from sst1mpipe.scripts.sst1mpipe_apply_models_tool import ApplyModels
 from sst1mpipe.scripts.sst1mpipe_train_models_tool import (
     TrainDispReconstructor,
     TrainEnergyRegressor,
@@ -25,26 +23,6 @@ SIMTEL_DIR = TEST_DATA_DIR / "simtel"
 GAMMA_DIFFUSE = SIMTEL_DIR / "gamma_200_800E3GeV_20_20deg_ATM52_102168.corsika.gz.NSBmed4.simtel.gz"
 GAMMA_POINT = SIMTEL_DIR / "gamma_point_200_800E3GeV_20_20deg_ATM52_300669.corsika.gz.NSBmed4.simtel.gz"
 PROTON = SIMTEL_DIR / "proton_400_1300E3GeV_20_20deg_ATM52_204508.corsika.gz.NSBmed4.simtel.gz"
-
-
-def test_add_telescope_pointing():
-    """pointing of the target, in alt/az at the time of the events, without pointing of the telescope"""
-    location = EarthLocation(lon=14.7825 * u.deg, lat=49.9124 * u.deg, height=511 * u.m)
-    time = Time(["2026-01-20T22:00:00", "2026-01-20T23:00:00"])
-    table = Table(dict(time=time, subarray_pointing_lon=[166.99, 166.99] * u.deg,
-                       subarray_pointing_lat=[38.11, 38.11] * u.deg,
-                       subarray_pointing_frame=[CoordinateFrameType.ICRS.value] * 2))
-    assert add_telescope_pointing(table, location)
-    expected = SkyCoord(ra=166.99 * u.deg, dec=38.11 * u.deg).transform_to(AltAz(obstime=time, location=location))
-    np.testing.assert_allclose(table["telescope_pointing_altitude"].quantity.to_value(u.deg), expected.alt.deg)
-    np.testing.assert_allclose(table["telescope_pointing_azimuth"].quantity.to_value(u.deg), expected.az.deg)
-    # the pointing of the telescope is kept
-    assert not add_telescope_pointing(table, location)
-    # pointing of the target in alt/az (simulations)
-    altaz = Table(dict(time=time, subarray_pointing_lon=[180, 180] * u.deg, subarray_pointing_lat=[70, 70] * u.deg,
-                       subarray_pointing_frame=[CoordinateFrameType.ALTAZ.value] * 2))
-    assert add_telescope_pointing(altaz, location)
-    np.testing.assert_allclose(altaz["telescope_pointing_altitude"].quantity.to_value(u.deg), 70)
 
 
 @pytest.fixture(scope="module")
@@ -129,7 +107,7 @@ def test_apply_models(models, dl1_files, tmp_path):
 def test_apply_models_to_observations(models, observation_monitoring, tmp_path, with_monitoring):
     """
     the models of the simulated telescope 1 are applied to the observations of telescope 21; without
-    monitoring data (no pointing of the telescope), with the pointing of the target (warning)
+    monitoring data, with the pointing of the target filled by the event source
     """
     run = OBSERVATION_RUNS[21]
     dl1 = tmp_path / "observation.dl1.h5"
@@ -141,7 +119,6 @@ def test_apply_models_to_observations(models, observation_monitoring, tmp_path, 
     argv = ["-i", str(dl1), *reconstructors, "-o", str(output), "--no-progress"]
     tool = ApplyModels()
     assert run_tool(tool, argv=argv, raises=True) == 0
-    assert getattr(tool, "_warned_pointing", False) is not with_monitoring
     energy = read_table(output, "/dl2/event/telescope/energy/RandomForestRegressor/tel_021")
     assert len(energy) > 0 and np.any(energy["RandomForestRegressor_tel_is_valid"])
     geometry = read_table(output, "/dl2/event/subarray/geometry/disp")
