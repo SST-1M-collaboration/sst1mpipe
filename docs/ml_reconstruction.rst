@@ -125,21 +125,3 @@ Application
 
 The models of the simulated telescopes 1 and 2 are applied to the data telescopes 21 and 22
 (``model_telescopes``).
-
-Differences with the random forests of sst1mpipe
-------------------------------------------------
-
-==============================================  =================================================================
-same                                            random forests and their settings, features, event selection,
-                                                number of training events, gamma/proton fraction, one model per
-                                                telescope, intensity weighted stereo mean of the energy and
-                                                gammaness
-different                                       energy trained on ln(E) (log10(E) in sst1mpipe), one feature list
-                                                for the disp norm and sign, DL2 columns and tables of ctapipe, one
-                                                file per model type (with its configuration), stereo direction:
-                                                intensity weighted mean (``StereoMeanCombiner``)
-not (yet) with the ctapipe reconstructors       ``disp_vector``, misdirection model and event classes, reconstructed
-                                                energy and disp as gammaness features (by hand: apply the energy and
-                                                disp models to a separate classifier training sample)
-new                                             cross validation, training by chunks (larger samples)
-==============================================  =================================================================
