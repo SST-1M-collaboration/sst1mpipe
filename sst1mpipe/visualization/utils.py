@@ -18,7 +18,7 @@ __all__ = [
     "bias_resolution",
     "figure",
     "save",
-    "per_energy",
+    "plot_per_log_energy_bin",
 ]
 
 #: true energy bins of the performance plots (5 per decade)
@@ -79,8 +79,8 @@ def bias_resolution(true, reco, energy, bins=ENERGY_BINS, min_events=10):
     return bias, resolution
 
 
-def per_energy(ax, values, bins=ENERGY_BINS, **kwargs):
-    """Values per energy bin: points with the bin widths"""
+def plot_per_log_energy_bin(ax, values, bins=ENERGY_BINS, **kwargs):
+    """Values per bin of log-spaced energy (TeV): points at the geometric bin centres, with the bin widths, log x axis"""
     edges = bins.to_value(u.TeV)
     centers = np.sqrt(edges[:-1] * edges[1:])
     ok = np.isfinite(values)

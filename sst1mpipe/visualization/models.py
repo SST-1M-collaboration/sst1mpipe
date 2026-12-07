@@ -16,7 +16,7 @@ from sst1mpipe.visualization.utils import (
     MUTED,
     bias_resolution,
     figure,
-    per_energy,
+    plot_per_log_energy_bin,
     quantity,
     save,
 )
@@ -55,12 +55,12 @@ def plot_energy_performance(cv_tables, prefix, directory, stem):
         bias, resolution = bias_resolution(true, reco, true)
 
         fig, ax = figure()
-        per_energy(ax, resolution, color=COLORS[0])
+        plot_per_log_energy_bin(ax, resolution, color=COLORS[0])
         ax.set(xlabel="true energy (TeV)", ylabel="energy resolution", ylim=LIMITS["resolution"])
         paths.append(save(fig, directory / f"{stem}_{label}_resolution.png", f"Energy resolution, {label}"))
 
         fig, ax = figure()
-        per_energy(ax, bias, color=COLORS[0])
+        plot_per_log_energy_bin(ax, bias, color=COLORS[0])
         ax.axhline(0, color=MUTED, lw=1)
         ax.set(xlabel="true energy (TeV)", ylabel="energy bias", ylim=LIMITS["bias"])
         paths.append(save(fig, directory / f"{stem}_{label}_bias.png", f"Energy bias, {label}"))
@@ -125,12 +125,12 @@ def plot_disp_performance(cv_tables, prefix, directory, stem):
 
         bias, resolution = bias_resolution(np.abs(truth), np.abs(disp), energy)
         fig, ax = figure()
-        per_energy(ax, resolution, color=COLORS[0])
+        plot_per_log_energy_bin(ax, resolution, color=COLORS[0])
         ax.set(xlabel="true energy (TeV)", ylabel="disp norm resolution", ylim=LIMITS["resolution"])
         paths.append(save(fig, directory / f"{stem}_{label}_disp_resolution.png", f"Disp norm resolution, {label}"))
 
         fig, ax = figure()
-        per_energy(ax, bias, color=COLORS[0])
+        plot_per_log_energy_bin(ax, bias, color=COLORS[0])
         ax.axhline(0, color=MUTED, lw=1)
         ax.set(xlabel="true energy (TeV)", ylabel="disp norm bias", ylim=LIMITS["bias"])
         paths.append(save(fig, directory / f"{stem}_{label}_disp_bias.png", f"Disp norm bias, {label}"))
@@ -140,7 +140,7 @@ def plot_disp_performance(cv_tables, prefix, directory, stem):
         accuracy = np.array([right[index == i].mean() if np.count_nonzero(index == i) >= 10 else np.nan
                              for i in range(len(ENERGY_BINS) - 1)])
         fig, ax = figure()
-        per_energy(ax, accuracy, color=COLORS[0])
+        plot_per_log_energy_bin(ax, accuracy, color=COLORS[0])
         ax.set(xlabel="true energy (TeV)", ylabel="right sign fraction", ylim=LIMITS["fraction"])
         paths.append(save(fig, directory / f"{stem}_{label}_disp_sign.png", f"Disp sign accuracy, {label}"))
     return paths
