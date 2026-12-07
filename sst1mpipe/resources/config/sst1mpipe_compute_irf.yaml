@@ -5,10 +5,9 @@
 # ==============================================================================
 
 IrfTool:
-  # with the sst1mpipe tools: CRAB_HEGRA is the Crab of MAGIC (--crab MAGIC, default), IRFDOC_PROTON_SPECTRUM
-  # the protons + helium of DAMPE (--background p_he, default), see sst1mpipe.performance.irf_tools
-  gamma_target_spectrum: CRAB_HEGRA
-  proton_target_spectrum: IRFDOC_PROTON_SPECTRUM
+  # spectra of the SST-1M Crab paper (sst1mpipe.performance.irf_tools.Spectra): Crab of MAGIC, protons + helium of DAMPE
+  gamma_target_spectrum: CRAB_MAGIC_JHEAP2015
+  proton_target_spectrum: DAMPE_P_HE_SPECTRUM
   electron_target_spectrum: IRFDOC_ELECTRON_SPECTRUM
   obs_time: 50 hour
   energy_dispersion_maker_name: "EnergyDispersion2dMaker"
