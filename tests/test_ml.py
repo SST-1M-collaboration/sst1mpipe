@@ -148,6 +148,38 @@ def test_apply_models_one_telescope(models, dl1_files, tmp_path):
 
 
 
+def test_optimize_event_selection(models, dl1_files, tmp_path):
+    """Cuts (of the Crab paper: few events) of the DL2 of the models with sst1mpipe-optimize-event-selection"""
+    from astropy.table import QTable
+    from pyirf.spectral import CRAB_MAGIC_JHEAP2015
+
+    from sst1mpipe.resources import CONFIG_DIR
+    from sst1mpipe.scripts.optimize_event_selection import SST1MEventSelectionOptimizer
+
+    directory, _ = models
+    reconstructors = [arg for path in sorted((directory / "nsb100").glob("*.pkl")) for arg in ("-r", str(path))]
+    dl2 = tmp_path / "dl2"
+    dl2.mkdir()
+    for name, particle in (("gamma_point", "gamma_point"), ("proton_test", "proton")):
+        argv = ["-i", str(dl1_files[particle]), *reconstructors, "-o", str(dl2 / f"{name}.dl2.h5"), "--no-progress"]
+        assert run_tool(ApplyModels(), argv=argv, raises=True) == 0
+
+    irf = tmp_path / "irf"
+    irf.mkdir()
+    configs = [f"--config={CONFIG_DIR / 'sst1mpipe_optimize_cuts.yaml'}",
+               f"--config={CONFIG_DIR / 'sst1mpipe_irf_paper_cuts.yaml'}"]
+    argv = [*configs, "-g", str(dl2 / "gamma_point.dl2.h5"), "-p", str(dl2 / "proton_test.dl2.h5"),
+            "-o", str(irf / "cuts.fits")]
+    optimizer = SST1MEventSelectionOptimizer()
+    assert run_tool(optimizer, argv=argv, raises=True) == 0
+    # spectra of the paper: Crab of MAGIC, protons + helium
+    assert optimizer.event_loaders["gammas"].target_spectrum is CRAB_MAGIC_JHEAP2015
+    assert optimizer.proton_target_spectrum == "DAMPE_P_HE_SPECTRUM"
+    # one theta cut for all the energies (GlobalThetaPercentileCuts), gammaness cut per energy bin
+    rad_max = QTable.read(irf / "cuts.fits", hdu="RAD_MAX")["cut"]
+    assert len(rad_max) > 1 and np.all(rad_max == rad_max[0])
+
+
 def test_stereo_models(dl1_files, tmp_path):
     """
     stereo models: the stereo parameters of the HillasReconstructor (impact distance, h_max) as features,
