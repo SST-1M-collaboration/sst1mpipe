@@ -185,10 +185,10 @@ DL2 MC to IRFs
 
 The IRFs are made with the tools of ctapipe, through their sst1mpipe versions, from the DL2 of
 ``sst1mpipe-apply-models`` (point gammas, diffuse gammas for the full enclosure IRFs, diffuse protons).
-The sst1mpipe versions weight the events with the spectra of the SST-1M Crab paper (arXiv:2506.01733):
-the Crab Nebula of MAGIC (``--crab MAGIC``, default; ``HEGRA`` as ctapipe), and the protons weighted to
-protons + helium of DAMPE (``--background p_he``, default; ``protons`` as ctapipe). The relative
-sensitivity (% Crab) is relative to the Crab of MAGIC.
+The sst1mpipe versions weight the events with the spectra of the SST-1M Crab paper (arXiv:2506.01733)
+by default: the Crab Nebula of MAGIC (``gamma_target_spectrum: CRAB_MAGIC_JHEAP2015``) and the protons
+weighted to protons + helium of DAMPE (``proton_target_spectrum: DAMPE_P_HE_SPECTRUM``). The relative
+sensitivity (% Crab) is relative to the gamma target spectrum.
 
 1. ``sst1mpipe-optimize-event-selection``: gammaness and direction (theta) cuts, written to ``cuts.fits``:
 
