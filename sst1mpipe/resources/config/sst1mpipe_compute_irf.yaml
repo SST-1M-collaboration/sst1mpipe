@@ -5,7 +5,7 @@
 # ==============================================================================
 
 IrfTool:
-  # spectra of the SST-1M Crab paper (sst1mpipe.performance.irf_tools.Spectra): Crab of MAGIC, protons + helium of DAMPE
+  # spectra of the SST-1M Crab paper (sst1mpipe.irf.spectra.Spectra): Crab of MAGIC, protons + helium of DAMPE
   gamma_target_spectrum: CRAB_MAGIC_JHEAP2015
   proton_target_spectrum: DAMPE_P_HE_SPECTRUM
   electron_target_spectrum: IRFDOC_ELECTRON_SPECTRUM
@@ -16,7 +16,7 @@ IrfTool:
   background_maker_name: "BackgroundRate2dMaker"
   angular_resolution_maker_name: "AngularResolution2dMaker"
   energy_bias_resolution_maker_name: "EnergyBiasResolution2dMaker"
-  # Sensitivity2dMaker of ctapipe and the minimum statistics of the simulations (sst1mpipe.performance.irf_tools)
+  # Sensitivity2dMaker of ctapipe and the minimum statistics of the simulations (sst1mpipe.irf.benchmarks)
   sensitivity_maker_name: "MinimumStatisticsSensitivity2dMaker"
 
 DL2EventPreprocessor:
