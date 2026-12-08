@@ -1,14 +1,14 @@
 """
-``sst1mpipe-plot-irfs``: plots of the IRFs, benchmarks and cuts of ``ctapipe-compute-irf`` and
-``ctapipe-optimize-event-selection`` and of the gamma/hadron separation of the DL2, one plot per figure
-with the same axis limits (`sst1mpipe.performance.irf_plots`). With several inputs, one series per input (e.g. the
+``sst1mpipe-plot-irfs``: plots of the IRFs, benchmarks and cuts of ``sst1mpipe-compute-irf`` and
+``sst1mpipe-optimize-event-selection`` and of the gamma/hadron separation of the DL2, one plot per figure
+with the same axis limits (`sst1mpipe.visualization.irf`). With several inputs, one series per input (e.g. the
 modes tel1, tel2, stereo).
 
     sst1mpipe-plot-irfs --irf tel1=irf/optimized/tel1/ze20 --dl2 tel1=dl2/ze20/tel1 -o plots/tel1
     sst1mpipe-plot-irfs --irf tel1=irf/optimized/tel1/ze20 --irf stereo=irf/optimized/stereo/ze20 -o plots/comparison
 
 ``--reference``: other IRF directories of the same format, drawn as lines, e.g. the published
-performance with ``ref:<directory>`` (in `sst1mpipe.performance.irf_plots.REFERENCE_DIRECTORY`):
+performance with ``ref:<directory>`` (in `sst1mpipe.io.REFERENCE_DIRECTORY`):
 the SST-1M Crab paper (arXiv:2506.01733), ``crab_paper_2025/<mode>/ze<zenith>``: tel1, stereo
 at ze30, ze50 (energy bias and resolution, angular resolution, sensitivity), tel1, tel2, stereo
 at ze20 (effective area); CTAO prod5, ``ctao_prod5/<north|south>/ze<20|40|60>``; the sensitivity of ``lhaaso_1yr``, ``hawc_1yr``, ``veritas_50h``,
@@ -23,7 +23,8 @@ from pathlib import Path
 from ctapipe.core import Tool
 from ctapipe.core.traits import List, Path as PathTrait, Unicode
 
-from sst1mpipe.performance.irf_plots import REFERENCE_DIRECTORY, plot_gamma_hadron_separation, plot_irfs, read_irf_directory
+from sst1mpipe.io import REFERENCE_DIRECTORY, read_gammaness, read_irf_directory
+from sst1mpipe.visualization.irf import plot_gamma_hadron_separation, plot_irfs
 
 __all__ = ["PlotIRFs"]
 
@@ -65,7 +66,7 @@ class PlotIRFs(Tool):
                           title=self.title,
                           references={label: read_irf_directory(path) for label, path in references.items()})
         if self.dl2:
-            inputs = {label: (path / "gamma_point.dl2.h5", path / "proton_test.dl2.h5")
+            inputs = {label: (read_gammaness(path / "gamma_point.dl2.h5"), read_gammaness(path / "proton_test.dl2.h5"))
                       for label, path in map(parse_labelled_path, self.dl2)}
             paths += plot_gamma_hadron_separation(inputs, self.output_dir, title=self.title)
         self.log.info("%d figures in %s", len(paths), self.output_dir)

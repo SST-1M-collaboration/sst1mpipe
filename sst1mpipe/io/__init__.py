@@ -27,4 +27,8 @@ from .io import (
     load_source_catalog,
     write_dl1_info,
     write_photon_list,
+    IRF_FILES,
+    REFERENCE_DIRECTORY,
+    read_gammaness,
+    read_irf_directory,
 )

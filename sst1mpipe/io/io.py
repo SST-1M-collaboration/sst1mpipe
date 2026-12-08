@@ -4,6 +4,7 @@ import logging
 import operator
 import os
 from datetime import datetime
+from pathlib import Path
 
 import astropy.units as u
 import numpy as np
@@ -12,7 +13,7 @@ import tables
 from astropy.coordinates import SkyCoord
 from astropy.io import fits
 from astropy.io.misc.hdf5 import read_table_hdf5
-from astropy.table import Table, join, vstack
+from astropy.table import QTable, Table, join, vstack
 from astropy.time import Time
 from ctapipe.instrument import SubarrayDescription
 from ctapipe.io import HDF5Merger, read_table
@@ -1139,3 +1140,33 @@ def get_pde_correction_factors():
     except Exception:
         logging.error('%s file not found! Either make sure it is there, or turn off the PDE correction in the cfg file!')
         exit()
+
+
+#: published performance in IRF directories (see `read_irf_directory`)
+REFERENCE_DIRECTORY = Path(sst1mpipe.__file__).parent / "resources" / "reference"
+
+#: files of an IRF directory, written by ``sst1mpipe-optimize-event-selection`` and ``sst1mpipe-compute-irf``
+IRF_FILES = ("irf_point_like.fits.gz", "benchmarks_point_like.fits.gz", "cuts.fits")
+
+
+def read_irf_directory(directory):
+    """
+    Tables of the files of an IRF directory found (`IRF_FILES`), as they are in the files:
+    {file stem: {HDU name: QTable}}, e.g. ``irfs["irf_point_like"]["EFFECTIVE AREA"]``. A directory of
+    `REFERENCE_DIRECTORY` has only the files and HDUs that were published.
+    """
+    directory = Path(directory)
+    if not directory.is_dir():
+        raise FileNotFoundError(f"No IRF directory {directory}")
+    irfs = {}
+    for name in IRF_FILES:
+        if (directory / name).is_file():
+            with fits.open(directory / name) as hdul:
+                irfs[name.split(".")[0]] = {hdu.name: QTable.read(hdu, mask_invalid=False) for hdu in hdul[1:]}
+    return irfs
+
+
+def read_gammaness(dl2_file, prefix="RandomForestClassifier"):
+    """Gammaness of the valid events of a DL2 file"""
+    table = read_table(dl2_file, f"/dl2/event/subarray/particle_type/{prefix}")
+    return np.asarray(table[f"{prefix}_prediction"])[np.asarray(table[f"{prefix}_is_valid"], dtype=bool)]
