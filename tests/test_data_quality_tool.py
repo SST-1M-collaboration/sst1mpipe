@@ -101,11 +101,12 @@ def test_good_time_intervals():
     assert np.allclose(stereo["start"].unix_tai, [5]) and np.allclose(stereo["stop"].unix_tai, [25])
 
 
-def test_plot_data_quality(observation_monitoring, tmp_path):
-    from sst1mpipe.scripts.sst1mpipe_plot_data_quality import PlotDataQualityTool
 
-    for tel_id, monitoring_file in observation_monitoring.items():
-        run_data_quality(monitoring_file, tmp_path / f"tel{tel_id}.quality.h5")
-    output = tmp_path / "night.png"
-    run_tool(PlotDataQualityTool(), argv=[f"--input-files={tmp_path}/*.quality.h5", f"--output={output}"], raises=True)
-    assert output.stat().st_size > 0
+def test_plot(observation_monitoring, tmp_path):
+    """--plot: metrics as a function of time at the end of the tool, with the stereo quality files"""
+    (_, file_a), (_, file_b) = sorted(observation_monitoring.items())
+    run_data_quality(file_a, tmp_path / "a.quality.h5")
+    plot = tmp_path / "b.png"
+    run_data_quality(file_b, tmp_path / "b.quality.h5", f"--plot={plot}",
+                     f"--DataQualityTool.stereo_quality_files={[str(tmp_path / 'a.quality.h5')]}")
+    assert plot.stat().st_size > 0

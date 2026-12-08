@@ -23,7 +23,8 @@ Usage::
 
     sst1mpipe-data-quality --input SST1M1_20260120_1179.monitoring.h5 \\
         --output SST1M1_20260120_1179.quality.h5 \\
-        --config sst1mpipe/resources/config/sst1mpipe_data_quality_config.yaml
+        --config sst1mpipe/resources/config/sst1mpipe_data_quality_config.yaml \\
+        --plot SST1M1_20260120_1179.quality.png
 """
 import tables
 from ctapipe.core import ToolConfigurationError
@@ -44,7 +45,7 @@ except ImportError as error:  # pragma: no cover - depends on the installation
 # the sst1mpipe aggregators, found by name by the qualpipe metrics
 from sst1mpipe.io import R0_EVENT_RATE_GROUP
 from sst1mpipe.quality import CameraStatisticsAggregator  # noqa: F401
-from sst1mpipe.quality import good_time_intervals, intersect_time_intervals
+from sst1mpipe.quality import good_time_intervals, intersect_time_intervals, plot_quality
 from sst1mpipe.resources import CONFIG_DIR
 
 __all__ = ["DataQualityTool", "DEFAULT_CONFIG_FILE", "main"]
@@ -72,6 +73,11 @@ class DataQualityTool(MetricEvaluator):
         10.0, min=0, help="Maximum gap (s) between two passing chunks of a metric merged in one good time interval",
     ).tag(config=True)
 
+    plot = Path(
+        None, allow_none=True, directory_ok=False,
+        help="Plot of the metrics as a function of time (png, pdf), with the stereo_quality_files",
+    ).tag(config=True)
+
     stereo_quality_files = List(
         Path(exists=True, directory_ok=False),
         default_value=[],
@@ -80,6 +86,8 @@ class DataQualityTool(MetricEvaluator):
             f" intersection of the GTIs of the telescopes, is written in {STEREO_GTI_TABLE}"
         ),
     ).tag(config=True)
+
+    aliases = {**MetricEvaluator.aliases, "plot": "DataQualityTool.plot"}
 
     flags = {
         **MetricEvaluator.flags,
@@ -115,6 +123,9 @@ class DataQualityTool(MetricEvaluator):
         super().finish()
         self.write_good_time_intervals()
         self.summary = self.quality_summary()
+        if self.plot is not None:
+            plot_quality([self.output_path, *self.stereo_quality_files], [m["Metric"] for m in self.metrics], self.plot)
+            self.log.info("Metrics plotted in %s", self.plot)
         failed = []
         for (metric, element), (n_passed, n_chunks) in self.summary.items():
             if n_passed < n_chunks:
