@@ -6,7 +6,8 @@
 # Each metric reads a monitoring table of each telescope (input_source, input_source_subtype),
 # computes a statistic per chunk of rows (descriptor) and checks it against the criteria
 # (TelescopeRangeCriterion: min_value / max_value, TelescopeThresholdCriterion: threshold / above),
-# given per telescope as ctapipe telescope parameters, e.g. [id, 21, 1.0] or [type, "*", 1.0].
+# given per telescope as ctapipe telescope parameters, e.g. [id, 21, 1.0] or [type, "*", 1.0],
+# in the unit of the input column (angles in deg).
 # The results (one row per chunk, pass/fail of each criterion) are written in
 # /dl1/monitoring/telescope/quality/<metric name>/tel_XXX of the output file.
 #
@@ -234,7 +235,7 @@ MetricEvaluator:
 
     # -------------------------------------------------------------------------
     # Pointing: lowest altitude of the telescope, 40 to 90 deg (zenith 0 to 50 deg).
-    # The pointing table is in rad: 0.6981 rad = 40 deg, 1.5708 rad = 90 deg
+    # The angles are converted to deg by sst1mpipe-data-quality
     # -------------------------------------------------------------------------
     - Metric:
         name: "pointing_altitude_min"
@@ -252,6 +253,6 @@ MetricEvaluator:
         criteria:
           - TelescopeRangeCriterion:
               min_value:
-                - [type, "*", 0.6981]
+                - [type, "*", 40.0]
               max_value:
-                - [type, "*", 1.5708]
+                - [type, "*", 90.0]

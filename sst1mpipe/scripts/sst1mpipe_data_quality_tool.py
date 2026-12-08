@@ -30,6 +30,8 @@ import tables
 from ctapipe.core import ToolConfigurationError
 from collections import defaultdict
 
+import astropy.units as u
+
 
 import numpy as np
 from ctapipe.io import read_table, write_table
@@ -116,8 +118,15 @@ class DataQualityTool(MetricEvaluator):
         # monitoring file, e.g. the statistics of the ADC samples of the pedestal events in
         # /r0/monitoring/..., which the ctapipe monitoring source does not read
         if metric.input_source.startswith("/") and metric.telescope_specific:
-            return read_table(self.input_url, f"{metric.input_source}/tel_{tel_id:03d}")
-        return super()._read_data(metric, tel_id)
+            table = read_table(self.input_url, f"{metric.input_source}/tel_{tel_id:03d}")
+        else:
+            table = super()._read_data(metric, tel_id)
+        # angles (e.g. the pointing altitude, in rad in the monitoring file) in deg for the YAML thresholds
+        for name in table.colnames:
+            unit = getattr(table[name], "unit", None)
+            if unit is not None and unit.physical_type == "angle":
+                table[name] = table[name].to(u.deg)
+        return table
 
     def finish(self):
         super().finish()

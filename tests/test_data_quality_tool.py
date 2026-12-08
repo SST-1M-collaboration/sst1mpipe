@@ -29,6 +29,9 @@ def test_default_config(observation_monitoring, tmp_path):
         table = read_table(output, f"/dl1/monitoring/telescope/quality/{metric}/tel_{TEL_ID:03d}")
         assert len(table) > 0
         assert np.all(table["overall_pass"])
+    # the pointing altitude is compared in deg
+    altitude = read_table(output, f"/dl1/monitoring/telescope/quality/pointing_altitude_min/tel_{TEL_ID:03d}")["min"]
+    assert np.all((altitude > 40) & (altitude < 90))
     # all the chunks pass: one GTI from the first to the last chunk, with the live fraction
     gti = read_table(output, f"/dl1/monitoring/telescope/quality/gti/tel_{TEL_ID:03d}")
     assert len(gti) == 1 and gti["stop"][0] > gti["start"][0]
