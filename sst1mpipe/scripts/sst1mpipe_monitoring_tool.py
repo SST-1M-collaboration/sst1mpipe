@@ -184,7 +184,8 @@ class MonitoringTool(Tool):
 
         # time of the first and last event of each telescope
         self.event_times = {}
-        # time (unix TAI), camera event number and cosmic (not pedestal) of the events of each telescope
+        # time (jd1, jd2: no time conversion per event), camera event number and cosmic (not pedestal)
+        # of the events of each telescope
         self.event_numbers = defaultdict(list)
         # quantities of the pedestal events of each (telescope, event type), in the event loops
         self.pedestal_waveforms = defaultdict(list)
@@ -206,7 +207,7 @@ class MonitoringTool(Tool):
                 first, _ = self.event_times.get(tel_id, (time, time))
                 self.event_times[tel_id] = (first, time)
                 self.event_numbers[tel_id].append((
-                    time.unix_tai, event.tel[tel_id].r0.camera_event_number,
+                    time.jd1, time.jd2, event.tel[tel_id].r0.camera_event_number,
                     event.dl0.trigger.event_type not in PEDESTAL_EVENT_TYPES,
                 ))
             if event.dl0.trigger.event_type in PEDESTAL_EVENT_TYPES:
@@ -427,7 +428,8 @@ class MonitoringTool(Tool):
     def write_event_rate_tables(self):
         """Rates and live fraction of the events of each telescope (`~sst1mpipe.monitoring.compute_event_rates`)"""
         for tel_id, rows in self.event_numbers.items():
-            time, number, is_cosmic = map(np.array, zip(*rows, strict=True))
+            jd1, jd2, number, is_cosmic = map(np.array, zip(*rows, strict=True))
+            time = Time(jd1, jd2, format="jd", scale=self.event_times[tel_id][0].scale).unix_tai
             table = compute_event_rates(time, number, is_cosmic, self.event_rate_chunk_duration * u.s)
             write_table(table, self.output_path, f"{R0_EVENT_RATE_GROUP}/tel_{tel_id:03d}")
             self.log.info(

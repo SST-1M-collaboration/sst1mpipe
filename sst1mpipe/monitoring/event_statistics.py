@@ -1,6 +1,6 @@
 """
 Event rates and statistics of the events per chunk of a run, for the data quality
-(sst1mpipe-monitoring and sst1mpipe-process, checked by sst1mpipe-data-quality)
+(sst1mpipe-monitoring, checked by sst1mpipe-data-quality)
 """
 import astropy.units as u
 import numpy as np
@@ -63,14 +63,12 @@ def compute_pedestal_statistics(time, event_id, survived, raised_fraction, chunk
     Statistics of the cleaning of the pedestal events of a telescope in chunks of ``chunk_size``
     pedestal events: ``pedestal_survival_fraction`` (pedestal events with pixels surviving the
     cleaning) and ``raised_threshold_fraction`` (mean fraction of the pixels whose picture
-    threshold is raised by the NSBImageCleaner, NaN without it)
+    threshold is raised by the NSBImageCleaner, NaN without it), the events in time order
     """
     time = np.asarray(time, dtype=np.float64)
-    order = np.argsort(time, kind="stable")
-    time = time[order]
-    event_id = np.asarray(event_id)[order]
-    survived = np.asarray(survived, dtype=np.float64)[order]
-    raised_fraction = np.asarray(raised_fraction, dtype=np.float64)[order]
+    event_id = np.asarray(event_id)
+    survived = np.asarray(survived, dtype=np.float64)
+    raised_fraction = np.asarray(raised_fraction, dtype=np.float64)
     table, starts, ends = _chunk_table(time, event_id, np.arange(0, len(time), chunk_size))
     n = ends - starts + 1
     table["n_pedestals"] = n

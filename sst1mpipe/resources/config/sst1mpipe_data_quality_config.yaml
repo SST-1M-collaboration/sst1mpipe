@@ -114,7 +114,7 @@ MetricEvaluator:
     # -------------------------------------------------------------------------
     # Rate of the cosmic events per live time (Hz), compared with the trigger rate of
     # the simulated protons: 0.7 to 1.3 x the simulated rate.
-    # PLACEHOLDER: the range below is a sanity range, to be replaced by 0.7 and 1.3 x
+    # TODO: placeholder, the range below is a sanity range, to be replaced by 0.7 and 1.3 x
     # the simulated proton trigger rate of each telescope
     # -------------------------------------------------------------------------
     - Metric:
@@ -163,7 +163,8 @@ MetricEvaluator:
 
     # -------------------------------------------------------------------------
     # Mean fraction of the pixels whose picture threshold is raised by the
-    # NSBImageCleaner (the range 0 to 1 of analysis/data_quality.py, to be tightened)
+    # NSBImageCleaner
+    # TODO: placeholder, the range 0 to 1 of analysis/data_quality.py cuts nothing, to be tightened
     # -------------------------------------------------------------------------
     - Metric:
         name: "raised_threshold_fraction_max"
