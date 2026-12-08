@@ -11,7 +11,7 @@ from sst1mpipe.quality import CameraStatisticsAggregator  # noqa: E402
 from sst1mpipe.scripts.sst1mpipe_data_quality_tool import DEFAULT_CONFIG_FILE, DataQualityTool  # noqa: E402
 
 TEL_ID = 21
-METRICS = ("pedestal_image_std_median", "voltage_drop_factor_mean", "outlier_pixels_percentage", "pointing_altitude_min")
+METRICS = ("pedestal_image_std_median", "voltage_drop_factor_mean", "nsb_rate_max", "outlier_pixels_percentage", "pointing_altitude_min")
 
 
 def run_data_quality(monitoring_file, output, *args, config=DEFAULT_CONFIG_FILE):

@@ -161,8 +161,8 @@ The monitoring file can be checked with the CTAO `qualpipe
 Each metric of the YAML configuration computes a statistic per chunk of a monitoring table (e.g. the
 median noise of the pixels with the ``CameraStatisticsAggregator`` of ``sst1mpipe.quality``) and checks it
 against thresholds per telescope (``TelescopeRangeCriterion``, ``TelescopeThresholdCriterion``). The default
-configuration checks the noise of the pedestal images, the voltage drop correction factor, the percentage
-of outlier pixels and the altitude of the pointing. The results (pass/fail per chunk) are written in
+configuration checks the noise of the pedestal images, the voltage drop correction factor, the NSB rate (0 to 600 MHz), the percentage
+of outlier pixels and the altitude of the pointing (zenith up to 70 deg). The results (pass/fail per chunk) are written in
 ``/dl1/monitoring/telescope/quality/<metric>/tel_XXX`` of the output file and summarized in the log; with
 ``--fail-on-bad-quality`` the tool fails if a metric does not pass.
 
