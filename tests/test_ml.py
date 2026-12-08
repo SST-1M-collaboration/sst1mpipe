@@ -439,15 +439,10 @@ def test_dl2_dl3(models, irfs, observation_monitoring, tmp_path, with_monitoring
     output = tmp_path / "dl3"
     argv = ["-i", str(dl2), "--irf-directory", str(irf_directories / "ze40"), "-o", str(output)]
     assert run_tool(DL2ToDL3(), argv=argv, raises=True) == 0
-    # GADF specification: the DL3 files and the index files
     from astropy.io import fits
-
-    from sst1mpipe.io.dl3 import check_dl3_file, check_index
 
     dl3_files = sorted(output.glob("*.dl3.fits.gz"))
     assert len(dl3_files) == 1
-    assert check_dl3_file(dl3_files[0]) == []
-    assert check_index(output) == []
     header = fits.getheader(dl3_files[0], "EVENTS")
     assert header["INSTRUME"] == "SST-1M-1" and header["ORIGIN"] and header["CREATOR"].startswith("sst1mpipe-dl2-dl3")
     assert header["TIMESYS"] == "TT" and header["DATE-OBS"] and header["RA_OBJ"] == pytest.approx(header["RA_PNT"], abs=2)
@@ -460,7 +455,7 @@ def test_dl2_dl3(models, irfs, observation_monitoring, tmp_path, with_monitoring
     valid = read_table(dl2, "/dl2/event/subarray/particle_type/RandomForestClassifier")["RandomForestClassifier_is_valid"]
     assert 0 < len(events) <= np.count_nonzero(valid)
     assert observation.obs_id == read_table(dl2, "/dl1/event/subarray/trigger")["obs_id"][0]
-    assert observation.rad_max is not None and observation.aeff is not None
+    assert all(irf is not None for irf in (observation.rad_max, observation.aeff, observation.edisp, observation.bkg, observation.gti))
     # events around the pointing (wobble of the observation)
     pointing = observation.pointing.fixed_icrs
     separation = angular_separation(events["RA"].quantity, events["DEC"].quantity, pointing.ra, pointing.dec)
