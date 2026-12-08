@@ -303,7 +303,7 @@ def plot_irfs(inputs, directory, title="", references=None):
         fig.colorbar(mesh, ax=ax, label="probability density")
         ax.text(0.03, 0.95, ", ".join(text for text in (label, title) if text), transform=ax.transAxes, fontsize=8,
                 va="top")
-        name = "energy_migration" if len(inputs) == 1 else f"energy_migration_{label}"
+        name = "energy_migration" if len(inputs) == 1 else f"energy_migration_{label.replace('/', '_')}"
         paths.append(save(fig, directory / f"{name}.png"))
     return paths
 
@@ -337,7 +337,7 @@ def plot_gamma_hadron_separation(inputs, directory, prefix="RandomForestClassifi
             ax.hist(values, bins=bins, histtype="step", density=True, lw=2, color=color, label=name)
         ax.set(xlim=(0, 1), xlabel="gammaness", ylabel="probability density")
         ax.legend(frameon=False, fontsize=8, title=", ".join(text for text in (label, title) if text), title_fontsize=8)
-        name = "gammaness" if len(inputs) == 1 else f"gammaness_{label}"
+        name = "gammaness" if len(inputs) == 1 else f"gammaness_{label.replace('/', '_')}"
         paths.append(save(fig, directory / f"{name}.png"))
 
     fig, ax = figure()
