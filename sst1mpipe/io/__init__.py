@@ -12,7 +12,7 @@ from .io import (
     R0_PEDESTAL_GROUP,
     R0_PIXEL_STATISTICS_GROUP,
     R0_EVENT_RATE_GROUP,
-    DL1_EVENT_STATISTICS_GROUP,
+    DL1_PEDESTAL_CLEANING_GROUP,
     get_dl1_info,
     pedestal_cleaning_fractions,
     get_pde_correction_factors,

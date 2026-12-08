@@ -27,8 +27,13 @@ Usage::
 """
 import tables
 from ctapipe.core import ToolConfigurationError
-from ctapipe.io import read_table
-from ctapipe.core.traits import Bool, flag
+from collections import defaultdict
+
+import astropy.units as u
+
+import numpy as np
+from ctapipe.io import read_table, write_table
+from ctapipe.core.traits import Bool, List, Path, flag
 
 try:
     from qualpipe.tools.metric_evaluator import MetricEvaluator
@@ -38,12 +43,16 @@ except ImportError as error:  # pragma: no cover - depends on the installation
     ) from error
 
 # the sst1mpipe aggregators, found by name by the qualpipe metrics
+from sst1mpipe.io import R0_EVENT_RATE_GROUP
 from sst1mpipe.quality import CameraStatisticsAggregator  # noqa: F401
+from sst1mpipe.quality import good_time_intervals, intersect_time_intervals
 from sst1mpipe.resources import CONFIG_DIR
 
 __all__ = ["DataQualityTool", "DEFAULT_CONFIG_FILE", "main"]
 
 DEFAULT_CONFIG_FILE = CONFIG_DIR / "sst1mpipe_data_quality_config.yaml"
+TEL_GTI_GROUP = "/dl1/monitoring/telescope/quality/gti"
+STEREO_GTI_TABLE = "/dl1/monitoring/subarray/quality/gti"
 
 
 class DataQualityTool(MetricEvaluator):
@@ -58,6 +67,15 @@ class DataQualityTool(MetricEvaluator):
 
     fail_on_bad_quality = Bool(
         False, help="Exit with an error if a chunk of a metric fails its criteria"
+    ).tag(config=True)
+
+    stereo_quality_files = List(
+        Path(exists=True, directory_ok=False),
+        default_value=[],
+        help=(
+            "Quality files of sst1mpipe-data-quality of the other telescopes of a stereo run: the stereo GTI,"
+            f" intersection of the GTIs of the telescopes, is written in {STEREO_GTI_TABLE}"
+        ),
     ).tag(config=True)
 
     flags = {
@@ -92,6 +110,7 @@ class DataQualityTool(MetricEvaluator):
 
     def finish(self):
         super().finish()
+        self.write_good_time_intervals()
         self.summary = self.quality_summary()
         failed = []
         for (metric, element), (n_passed, n_chunks) in self.summary.items():
@@ -102,6 +121,49 @@ class DataQualityTool(MetricEvaluator):
                 self.log.info("%s (%s): all %d chunks pass the criteria", metric, element, n_chunks)
         if failed and self.fail_on_bad_quality:
             raise ToolConfigurationError(f"Bad data quality of {self.input_url}: {', '.join(failed)}")
+
+    def write_good_time_intervals(self):
+        """
+        GTI of each telescope (`~sst1mpipe.quality.good_time_intervals`), with the mean live fraction
+        of the event rates in each interval, and the stereo GTI with the stereo_quality_files
+        """
+        # results of the telescope metrics by telescope id (element e.g. SST-021)
+        results = defaultdict(list)
+        for element_tables in self.results.values():
+            for element, table in element_tables.items():
+                if element.rsplit("-", 1)[-1].isdigit():
+                    results[int(element.rsplit("-", 1)[-1])].append(table)
+        gtis = []
+        for tel_id, tel_results in sorted(results.items()):
+            gti = good_time_intervals(tel_results)
+            gti["live_fraction"] = self.live_fraction(tel_id, gti)
+            write_table(gti, self.output_path, f"{TEL_GTI_GROUP}/tel_{tel_id:03d}", overwrite=True)
+            self.log.info("Telescope %d: %d good time intervals, %.1f s", tel_id, len(gti), np.sum(gti["stop"].unix_tai - gti["start"].unix_tai))
+            gtis.append(gti)
+        for path in self.stereo_quality_files:
+            with tables.open_file(path) as h5file:
+                names = [node._v_name for node in h5file.get_node(TEL_GTI_GROUP)]
+            gtis += [read_table(path, f"{TEL_GTI_GROUP}/{name}") for name in names]
+        if self.stereo_quality_files and gtis:
+            stereo = intersect_time_intervals(*gtis)
+            write_table(stereo, self.output_path, STEREO_GTI_TABLE, overwrite=True)
+            self.log.info("Stereo: %d good time intervals, %.1f s", len(stereo), np.sum(stereo["stop"].unix_tai - stereo["start"].unix_tai))
+
+    def live_fraction(self, tel_id, gti):
+        """Mean live fraction (weighted by the elapsed time) of the chunks of the event rates starting in each interval, NaN without"""
+        path = f"{R0_EVENT_RATE_GROUP}/tel_{tel_id:03d}"
+        with tables.open_file(self.input_url) as h5file:
+            if path not in h5file:
+                return np.full(len(gti), np.nan)
+        rates = read_table(self.input_url, path)
+        start = rates["time_start"].unix_tai
+        weight = u.Quantity(rates["elapsed_time"], u.s).to_value(u.s)
+        fraction = np.asarray(rates["live_fraction"])
+        result = []
+        for s, e in zip(gti["start"].unix_tai, gti["stop"].unix_tai, strict=True):
+            mask = (start >= s) & (start < e) & np.isfinite(fraction) & (weight > 0)
+            result.append(np.average(fraction[mask], weights=weight[mask]) if mask.any() else np.nan)
+        return np.array(result)
 
     def quality_summary(self):
         """

@@ -626,7 +626,7 @@ def load_photon_list_sst1m(input_file, tel=None, config=None, table='astropy', e
 R0_PIXEL_STATISTICS_GROUP = "/r0/monitoring/telescope/calibration/camera/pixel_statistics"
 DL1_PEDESTAL_GROUP = DL1_SKY_PEDESTAL_IMAGE_GROUP
 R0_EVENT_RATE_GROUP = "/r0/monitoring/telescope/event_rate"
-DL1_EVENT_STATISTICS_GROUP = "/dl1/monitoring/telescope/event_statistics"
+DL1_PEDESTAL_CLEANING_GROUP = "/dl1/monitoring/telescope/pedestal_cleaning"
 R0_PEDESTAL_GROUP = f"{R0_PIXEL_STATISTICS_GROUP}/sky_pedestal_waveform"
 
 
@@ -704,8 +704,9 @@ def attach_monitoring_file(monitoring_file, output_file):
 
     1. the data known by ctapipe (pointing, statistics of the images), with the ctapipe HDF5Merger
        (as ``ctapipe-merge --merge-strategy monitoring-only``)
-    2. the statistics of the ADC samples (``R0_PIXEL_STATISTICS_GROUP``) and the event rates
-       (``R0_EVENT_RATE_GROUP``), ignored by the HDF5Merger: the whole groups are copied. A run without pedestal events has none.
+    2. the statistics of the ADC samples (``R0_PIXEL_STATISTICS_GROUP``) the event rates
+       (``R0_EVENT_RATE_GROUP``) and the cleaning of the pedestal events (``DL1_PEDESTAL_CLEANING_GROUP``),
+       ignored by the HDF5Merger: the whole groups are copied. A run without pedestal events has none.
 
     Parameters
     ----------
@@ -720,7 +721,7 @@ def attach_monitoring_file(monitoring_file, output_file):
 
     # 2. statistics of the ADC samples and event rates
     with tables.open_file(monitoring_file) as source, tables.open_file(output_file, mode="a") as output:
-        for group in (R0_PIXEL_STATISTICS_GROUP, R0_EVENT_RATE_GROUP):
+        for group in (R0_PIXEL_STATISTICS_GROUP, R0_EVENT_RATE_GROUP, DL1_PEDESTAL_CLEANING_GROUP):
             if group not in source:
                 continue
             parent = group.rsplit("/", 1)[0]

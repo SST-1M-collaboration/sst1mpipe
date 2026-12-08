@@ -7,13 +7,11 @@ from ctapipe.io import read_table
 
 pytest.importorskip("qualpipe")
 
-from conftest import OBSERVATION_RUNS, monitoring_source_args, run_process  # noqa: E402
-from sst1mpipe.quality import CameraStatisticsAggregator  # noqa: E402
-from sst1mpipe.resources import CONFIG_DIR  # noqa: E402
+from sst1mpipe.quality import CameraStatisticsAggregator, good_time_intervals, intersect_time_intervals  # noqa: E402
 from sst1mpipe.scripts.sst1mpipe_data_quality_tool import DEFAULT_CONFIG_FILE, DataQualityTool  # noqa: E402
 
 TEL_ID = 21
-METRICS = ("pedestal_image_std_median", "voltage_drop_factor_mean", "nsb_rate_median", "live_fraction_min", "cosmic_rate_mean", "outlier_pixels_percentage", "pointing_altitude_min")
+METRICS = ("pedestal_image_std_median", "voltage_drop_factor_mean", "nsb_rate_median", "live_fraction_min", "cosmic_rate_mean", "pedestal_survival_fraction_max", "raised_threshold_fraction_max", "outlier_pixels_percentage", "pointing_altitude_min")
 
 
 def run_data_quality(monitoring_file, output, *args, config=DEFAULT_CONFIG_FILE):
@@ -31,20 +29,26 @@ def test_default_config(observation_monitoring, tmp_path):
         table = read_table(output, f"/dl1/monitoring/telescope/quality/{metric}/tel_{TEL_ID:03d}")
         assert len(table) > 0
         assert np.all(table["overall_pass"])
+    # all the chunks pass: one GTI from the first to the last chunk, with the live fraction
+    gti = read_table(output, f"/dl1/monitoring/telescope/quality/gti/tel_{TEL_ID:03d}")
+    assert len(gti) == 1 and gti["stop"][0] > gti["start"][0]
+    assert 0 < gti["live_fraction"][0] <= 1
     # the monitoring data are copied in the output file
     coefficients = read_table(output, f"/dl1/monitoring/telescope/calibration/camera/coefficients/tel_{TEL_ID:03d}")
     assert len(coefficients) > 0
 
 
-def test_dl1_config(observation_monitoring, tmp_path):
-    """statistics of the cleaning of the pedestal events of the DL1 file of sst1mpipe-process"""
-    dl1 = tmp_path / "events.dl1.h5"
-    run_process(OBSERVATION_RUNS[TEL_ID]["path"], dl1, *monitoring_source_args(observation_monitoring[TEL_ID]))
-    output = tmp_path / "events.dl1_quality.h5"
-    tool = run_data_quality(dl1, output, config=CONFIG_DIR / "sst1mpipe_data_quality_dl1_config.yaml")
-    assert {metric for metric, _ in tool.summary} == {"pedestal_survival_fraction_max", "raised_threshold_fraction_max"}
-    for metric, _ in tool.summary:
-        assert len(read_table(output, f"/dl1/monitoring/telescope/quality/{metric}/tel_{TEL_ID:03d}")) > 0
+def test_stereo_gti(observation_monitoring, tmp_path):
+    """stereo GTI: intersection of the GTIs of the telescopes"""
+    (tel_a, file_a), (tel_b, file_b) = sorted(observation_monitoring.items())
+    run_data_quality(file_a, tmp_path / "a.quality.h5")
+    run_data_quality(file_b, tmp_path / "b.quality.h5", f"--DataQualityTool.stereo_quality_files={[str(tmp_path / 'a.quality.h5')]}")
+    gti_a = read_table(tmp_path / "a.quality.h5", f"/dl1/monitoring/telescope/quality/gti/tel_{tel_a:03d}")
+    gti_b = read_table(tmp_path / "b.quality.h5", f"/dl1/monitoring/telescope/quality/gti/tel_{tel_b:03d}")
+    stereo = read_table(tmp_path / "b.quality.h5", "/dl1/monitoring/subarray/quality/gti")
+    expected = intersect_time_intervals(gti_a, gti_b)
+    assert len(stereo) == len(expected)
+    np.testing.assert_allclose(stereo["start"].unix_tai, expected["start"].unix_tai)
 
 
 def test_thresholds_from_yaml(observation_monitoring, tmp_path):
@@ -75,3 +79,19 @@ def test_camera_statistics_aggregator():
     # one chunk of the two rows (SizeChunking.chunk_size larger than the table)
     assert len(result) == 1
     assert result["median"][0] == 3.0 and result["min"][0] == 1.0 and result["max"][0] == 5.0
+
+
+def test_good_time_intervals():
+    from astropy.table import Table
+    from astropy.time import Time
+
+    def results(starts, passes):
+        starts = np.array(starts, dtype=float)
+        return Table(dict(time_start=Time(starts, format="unix_tai"), time_end=Time(starts + 10, format="unix_tai"), overall_pass=passes))
+
+    gti = good_time_intervals([results([0, 10, 20, 30], [True, False, True, True]), results([0, 20], [True, False])])
+    # bad: 10-20 (first metric), 20-30 (second metric), last chunk ends at 40
+    assert np.allclose(gti["start"].unix_tai, [0, 30]) and np.allclose(gti["stop"].unix_tai, [10, 40])
+    other = good_time_intervals([results([5, 15, 25], [True, True, True])])
+    stereo = intersect_time_intervals(gti, other)
+    assert np.allclose(stereo["start"].unix_tai, [5, 30]) and np.allclose(stereo["stop"].unix_tai, [10, 35])

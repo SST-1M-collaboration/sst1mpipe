@@ -31,6 +31,39 @@
     "saturation_width_threshold": [["type", "*", 5]]
   },
 
+  "ImageProcessor": {
+    "image_cleaner_type": "NSBImageCleaner",
+    "NSBImageCleaner": {
+      "picture_threshold_pe": [
+        [
+          "type",
+          "*",
+          8
+        ]
+      ],
+      "boundary_threshold_pe": [
+        [
+          "type",
+          "*",
+          4
+        ]
+      ],
+      "min_picture_neighbors": [
+        [
+          "type",
+          "*",
+          2
+        ]
+      ],
+      "keep_isolated_pixels": false,
+      "time_limit": 8,
+      "time_num_neighbors": 1,
+      "largest_island_only": false,
+      "pedestal_factor": 2.5,
+      "bright_cleaning_threshold": null
+    }
+  },
+
   "CameraCoefficientsCalculator": {
     "voltage_drop_correction": [["type", "*", "global"]],
     "flag_dead_pixels": [["type", "*", true]]

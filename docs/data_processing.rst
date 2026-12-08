@@ -169,10 +169,17 @@ of outlier pixels and the altitude of the pointing (zenith up to 70 deg). The re
 camera event numbers, i.e. the dead time) and the rate of the cosmic events per live time, to compare with the
 trigger rate of the simulated protons (the default range is a placeholder).
 
-The cleaning of the pedestal events is checked on the DL1 file of ``sst1mpipe-process`` (fraction of the pedestal
-events surviving the cleaning, fraction of the pixels with a raised picture threshold, per chunk of pedestal events
-in ``/dl1/monitoring/telescope/event_statistics/tel_XXX``) with
-``sst1mpipe/resources/config/sst1mpipe_data_quality_dl1_config.yaml``.
+The cleaning of the pedestal events is done by ``sst1mpipe-monitoring`` as in ``sst1mpipe-process`` (same
+``ImageProcessor`` configuration): fraction of the pedestal events surviving the cleaning and of the pixels with a
+raised picture threshold, per chunk of pedestal events in ``/dl1/monitoring/telescope/pedestal_cleaning/tel_XXX``.
+The data quality pipeline is therefore ``sst1mpipe-monitoring`` then ``sst1mpipe-data-quality``, independent of
+``sst1mpipe-process``.
+
+The good time intervals (GTI) of each telescope are the time from the first to the last chunk of the metrics without
+the chunks failing a metric, written with the mean live fraction of each interval in
+``/dl1/monitoring/telescope/quality/gti/tel_XXX``. For a stereo run, the quality files of the other telescopes are
+given with ``--DataQualityTool.stereo_quality_files``, and the stereo GTI (intersection of the GTIs of the telescopes)
+is written in ``/dl1/monitoring/subarray/quality/gti``.
 
 
 .. _process_step:

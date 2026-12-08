@@ -138,6 +138,54 @@ MetricEvaluator:
                 - [type, "*", 5000.0]
 
     # -------------------------------------------------------------------------
+    # Cleaning of the pedestal events (as in sst1mpipe-process): fraction of the
+    # pedestal events with pixels surviving the cleaning
+    # -------------------------------------------------------------------------
+    - Metric:
+        name: "pedestal_survival_fraction_max"
+        input_source: "/dl1/monitoring/telescope/pedestal_cleaning"
+        table_column: "pedestal_survival_fraction"
+        array_element: SST
+        telescope_specific: true
+        descriptor: CameraStatisticsAggregator
+        descriptor_column: "max"
+        CameraStatisticsAggregator:
+          chunking_type: "SizeChunking"
+          SizeChunking:
+            chunk_size: 1
+            allow_undersized_tables: true
+        criteria:
+          - TelescopeRangeCriterion:
+              min_value:
+                - [type, "*", 0.0]
+              max_value:
+                - [type, "*", 0.05]
+
+    # -------------------------------------------------------------------------
+    # Mean fraction of the pixels whose picture threshold is raised by the
+    # NSBImageCleaner (the range 0 to 1 of analysis/data_quality.py, to be tightened)
+    # -------------------------------------------------------------------------
+    - Metric:
+        name: "raised_threshold_fraction_max"
+        input_source: "/dl1/monitoring/telescope/pedestal_cleaning"
+        table_column: "raised_threshold_fraction"
+        array_element: SST
+        telescope_specific: true
+        descriptor: CameraStatisticsAggregator
+        descriptor_column: "max"
+        CameraStatisticsAggregator:
+          chunking_type: "SizeChunking"
+          SizeChunking:
+            chunk_size: 1
+            allow_undersized_tables: true
+        criteria:
+          - TelescopeRangeCriterion:
+              min_value:
+                - [type, "*", 0.0]
+              max_value:
+                - [type, "*", 1.0]
+
+    # -------------------------------------------------------------------------
     # Dead pixels: percentage of outlier pixels of the camera calibration coefficients
     # -------------------------------------------------------------------------
     - Metric:

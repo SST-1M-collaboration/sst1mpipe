@@ -23,3 +23,4 @@ def test_compute_pedestal_statistics():
     np.testing.assert_allclose(table["pedestal_survival_fraction"], 0.1)
     np.testing.assert_allclose(table["raised_threshold_fraction"], 0.2)
     assert list(table["is_valid"]) == [True, True, False]
+
