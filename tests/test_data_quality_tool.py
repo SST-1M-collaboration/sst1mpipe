@@ -99,3 +99,13 @@ def test_good_time_intervals():
     assert np.allclose(gti["start"].unix_tai, [0]) and np.allclose(gti["stop"].unix_tai, [32])
     stereo = intersect_time_intervals(gti, good_time_intervals([results([5, 15], [True, True])], tolerance=0.0))
     assert np.allclose(stereo["start"].unix_tai, [5]) and np.allclose(stereo["stop"].unix_tai, [25])
+
+
+def test_plot_data_quality(observation_monitoring, tmp_path):
+    from sst1mpipe.scripts.sst1mpipe_plot_data_quality import PlotDataQualityTool
+
+    for tel_id, monitoring_file in observation_monitoring.items():
+        run_data_quality(monitoring_file, tmp_path / f"tel{tel_id}.quality.h5")
+    output = tmp_path / "night.png"
+    run_tool(PlotDataQualityTool(), argv=[f"--input-files={tmp_path}/*.quality.h5", f"--output={output}"], raises=True)
+    assert output.stat().st_size > 0

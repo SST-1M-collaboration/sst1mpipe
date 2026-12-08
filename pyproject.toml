@@ -134,6 +134,7 @@ sst1mpipe-monitoring = "sst1mpipe.scripts.sst1mpipe_monitoring_tool:main"
 sst1mpipe-stereo = "sst1mpipe.scripts.sst1mpipe_stereo_tool:main"
 sst1mpipe-merge = "sst1mpipe.scripts.sst1mpipe_merge_tool:main"
 sst1mpipe-data-quality = "sst1mpipe.scripts.sst1mpipe_data_quality_tool:main"
+sst1mpipe-plot-data-quality = "sst1mpipe.scripts.sst1mpipe_plot_data_quality:main"
 sst1mpipe-plot-drive-pointing = "sst1mpipe.scripts.sst1mpipe_plot_drive_pointing_tool:main"
 
 # EventSource implementations found by ctapipe.io.EventSource
