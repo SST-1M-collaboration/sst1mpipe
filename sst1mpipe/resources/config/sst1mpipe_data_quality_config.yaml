@@ -138,8 +138,8 @@ MetricEvaluator:
 
     # -------------------------------------------------------------------------
     # Rate of the cosmic events per live time (Hz), compared with the trigger rate of
-    # the simulated protons: 0.7 to 1.3 x the simulated rate.
-    # TODO: provisional range, to be compared with 0.7 and 1.3 x
+    # TODO: provisional range from the night of 2025-01-20 (stable files 570 to 1500 Hz,
+    # NSB triggers included), to be compared with the simulated proton trigger rate
     # the simulated proton trigger rate of each telescope
     # -------------------------------------------------------------------------
     - Metric:
