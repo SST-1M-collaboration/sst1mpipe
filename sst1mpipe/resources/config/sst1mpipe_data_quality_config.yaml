@@ -256,3 +256,24 @@ MetricEvaluator:
                 - [type, "*", 40.0]
               max_value:
                 - [type, "*", 90.0]
+
+    # Angular distance between the pointing and the Moon, > 20 deg
+    - Metric:
+        name: "moon_separation_min"
+        input_source: "pointing"
+        table_column: "moon_separation"
+        array_element: SST
+        telescope_specific: true
+        descriptor: CameraStatisticsAggregator
+        descriptor_column: "min"
+        CameraStatisticsAggregator:
+          chunking_type: "SizeChunking"
+          SizeChunking:
+            chunk_size: 1000
+            allow_undersized_tables: true
+        criteria:
+          - TelescopeRangeCriterion:
+              min_value:
+                - [type, "*", 20.0]
+              max_value:
+                - [type, "*", 180.0]

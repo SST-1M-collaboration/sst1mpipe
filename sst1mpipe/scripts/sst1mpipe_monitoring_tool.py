@@ -45,7 +45,7 @@ from collections import defaultdict
 
 import astropy.units as u
 import numpy as np
-from astropy.coordinates import AltAz
+from astropy.coordinates import AltAz, get_body
 from astropy.table import QTable, Table
 from astropy.time import Time
 from ctapipe.calib import CameraCalibrator
@@ -395,7 +395,8 @@ class MonitoringTool(Tool):
 
     def write_pointing_tables(self):
         """
-        Altitude and azimuth of the pointing of each telescope every pointing_update_interval,
+        Altitude, azimuth and angular distance to the Moon of the pointing of each telescope every
+        pointing_update_interval,
         from its first to its last event
         """
         pointing = self.event_source.pointing
@@ -410,7 +411,11 @@ class MonitoringTool(Tool):
             times = first + offsets * u.s
             location = locations[subarray.tel_index_array[tel_id]]
             altaz = pointing.transform_to(AltAz(obstime=times, location=location))
-            table = QTable(dict(time=times, azimuth=altaz.az.to(u.rad), altitude=altaz.alt.to(u.rad)))
+            moon = get_body("moon", times, location).transform_to(altaz)
+            table = QTable(dict(
+                time=times, azimuth=altaz.az.to(u.rad), altitude=altaz.alt.to(u.rad),
+                moon_separation=altaz.separation(moon).to(u.rad),
+            ))
             write_table(table, self.output_path, f"{DL0_TEL_POINTING_GROUP}/tel_{tel_id:03d}")
             self.log.info("Pointing of telescope %d: %d rows", tel_id, len(table))
 
