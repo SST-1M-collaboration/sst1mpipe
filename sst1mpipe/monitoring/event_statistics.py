@@ -22,7 +22,7 @@ def _chunk_table(time, event_id, starts):
     )), starts, ends
 
 
-def compute_event_rates(time, camera_event_number, is_cosmic, chunk_duration=10 * u.s):
+def compute_event_rates(time, camera_event_number, is_cosmic, chunk_duration=10 * u.s, triggered_patches=None):
     """
     Rates of the events of a telescope in chunks of ``chunk_duration``, from the time (unix TAI, s)
     and camera event number of the recorded events, in the order of the camera event number:
@@ -34,12 +34,17 @@ def compute_event_rates(time, camera_event_number, is_cosmic, chunk_duration=10 
     - ``cosmic_rate``: cosmic events per second of live time (Hz), to compare with the trigger
       rate of the simulated protons
     - ``pedestal_rate``: pedestal events per second of elapsed time (Hz), the rate of the pedestal trigger
+    - with ``triggered_patches`` ((n_events, n_patches) bool, e.g. `~sst1mpipe.io.sst1m_event_source.triggered_patches`):
+      ``patch_rate`` (n_patches) events triggered by each patch per second of live time (Hz), and
+      ``max_patch_rate``, the rate of the noisiest patch
     """
     time = np.asarray(time, dtype=np.float64)
     number = np.asarray(camera_event_number, dtype=np.int64)
     is_cosmic = np.asarray(is_cosmic, dtype=bool)
     order = np.argsort(number, kind="stable")
     time, number, is_cosmic = time[order], number[order], is_cosmic[order]
+    if triggered_patches is not None:
+        triggered_patches = np.asarray(triggered_patches, dtype=bool)[order]
     chunk = np.floor((time - time[0]) / chunk_duration.to_value(u.s))
     starts = np.flatnonzero(np.diff(chunk, prepend=-1) != 0)
     table, starts, ends = _chunk_table(time, number, starts)
@@ -56,6 +61,10 @@ def compute_event_rates(time, camera_event_number, is_cosmic, chunk_duration=10 
         table["live_time"] = elapsed * live_fraction * u.s
         table["cosmic_rate"] = (table["n_cosmic"] / table["live_time"]).to(u.Hz)
         table["pedestal_rate"] = ((table["n_events"] - table["n_cosmic"]) / table["elapsed_time"]).to(u.Hz)
+        if triggered_patches is not None:
+            n_triggers = np.add.reduceat(triggered_patches.astype(np.int64), starts, axis=0)
+            table["patch_rate"] = (n_triggers / table["live_time"][:, None]).to(u.Hz)
+            table["max_patch_rate"] = table["patch_rate"].max(axis=1)
     table["is_valid"] = np.isfinite(live_fraction) & (elapsed > 0)
     return table
 

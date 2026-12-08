@@ -22,7 +22,7 @@ Content of the monitoring file:
   model, from the std), in the table
   r0/monitoring/telescope/calibration/camera/pixel_statistics/<event type>_waveform/tel_XXX
 - rates of the events in chunks of event_rate_chunk_duration (compute_event_rates): live fraction
-  from the camera event numbers, rate of the cosmic events per live time, in the table
+  from the camera event numbers, rate of the cosmic events per live time and of each trigger patch, in the table
   r0/monitoring/telescope/event_rate/tel_XXX
 - cleaning of the pedestal images as in sst1mpipe-process (ImageProcessor cleaner, with the std of
   the pedestal images), in chunks of pedestal_cleaning_chunk_size pedestal events: fraction of the
@@ -66,7 +66,7 @@ from sst1mpipe.calib import ImageSaturationCorrector, R0R1Calibrator
 from sst1mpipe.io import DL1_PEDESTAL_CLEANING_GROUP, R0_EVENT_RATE_GROUP, R0_PIXEL_STATISTICS_GROUP
 from sst1mpipe.io.containers import PEDESTAL_EVENT_TYPES
 from sst1mpipe.io.monitoring_source import LastChunkCoefficients
-from sst1mpipe.io.sst1m_event_source import SST1MEventSource
+from sst1mpipe.io.sst1m_event_source import SST1MEventSource, triggered_patches
 from sst1mpipe.monitoring import (
     CameraCoefficientsCalculator,
     ImageStatisticsCalculator,
@@ -209,6 +209,7 @@ class MonitoringTool(Tool):
                 self.event_numbers[tel_id].append((
                     time.jd1, time.jd2, event.tel[tel_id].r0.camera_event_number,
                     event.dl0.trigger.event_type not in PEDESTAL_EVENT_TYPES,
+                    triggered_patches(event.tel[tel_id].r0),
                 ))
             if event.dl0.trigger.event_type in PEDESTAL_EVENT_TYPES:
                 self.add_pedestal_waveforms(event, event.dl0.trigger.event_type)
@@ -433,9 +434,13 @@ class MonitoringTool(Tool):
     def write_event_rate_tables(self):
         """Rates and live fraction of the events of each telescope (`~sst1mpipe.monitoring.compute_event_rates`)"""
         for tel_id, rows in self.event_numbers.items():
-            jd1, jd2, number, is_cosmic = map(np.array, zip(*rows, strict=True))
-            time = Time(jd1, jd2, format="jd", scale=self.event_times[tel_id][0].scale).unix_tai
-            table = compute_event_rates(time, number, is_cosmic, self.event_rate_chunk_duration * u.s)
+            jd1, jd2, number, is_cosmic, patches = zip(*rows, strict=True)
+            time = Time(np.array(jd1), np.array(jd2), format="jd", scale=self.event_times[tel_id][0].scale).unix_tai
+            # rate per trigger patch only if the trigger outputs are in the data for every event
+            patches = None if any(p is None for p in patches) else np.array(patches)
+            table = compute_event_rates(
+                time, np.array(number), np.array(is_cosmic), self.event_rate_chunk_duration * u.s, patches,
+            )
             write_table(table, self.output_path, f"{R0_EVENT_RATE_GROUP}/tel_{tel_id:03d}")
             self.log.info(
                 "Event rate of telescope %d: %d chunks, live fraction %.3f",

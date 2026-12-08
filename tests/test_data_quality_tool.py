@@ -11,7 +11,7 @@ from sst1mpipe.quality import CameraStatisticsAggregator, good_time_intervals, i
 from sst1mpipe.scripts.sst1mpipe_data_quality_tool import DEFAULT_CONFIG_FILE, DataQualityTool  # noqa: E402
 
 TEL_ID = 21
-METRICS = ("pedestal_image_std_median", "voltage_drop_factor_mean", "nsb_rate_median", "live_fraction_min", "cosmic_rate_mean", "pedestal_rate_mean", "pedestal_survival_fraction_max", "raised_threshold_fraction_max", "outlier_pixels_percentage", "pointing_altitude_min", "moon_separation_min")
+METRICS = ("pedestal_image_std_median", "voltage_drop_factor_mean", "nsb_rate_median", "live_fraction_min", "cosmic_rate_mean", "pedestal_rate_mean", "pedestal_survival_fraction_max", "raised_threshold_fraction_max", "outlier_pixels_percentage", "pointing_altitude_min", "moon_separation_min", "max_patch_rate_max")
 
 
 def run_data_quality(monitoring_file, output, *args, config=DEFAULT_CONFIG_FILE):

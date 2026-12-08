@@ -138,7 +138,7 @@ MetricEvaluator:
 
     # -------------------------------------------------------------------------
     # Rate of the cosmic events per live time (Hz), compared with the trigger rate of
-    # TODO: provisional range from the night of 2025-01-20 (stable files 570 to 1500 Hz,
+    # TODO: provisional range from the night of 2025-01-20 (stable files 570 to 1500 Hz, test files 170 Hz,
     # NSB triggers included), to be compared with the simulated proton trigger rate
     # the simulated proton trigger rate of each telescope
     # -------------------------------------------------------------------------
@@ -158,9 +158,34 @@ MetricEvaluator:
         criteria:
           - TelescopeRangeCriterion:
               min_value:
-                - [type, "*", 300.0]
+                - [type, "*", 100.0]
               max_value:
                 - [type, "*", 2000.0]
+
+    # -------------------------------------------------------------------------
+    # Rate of the noisiest trigger patch (Hz): events triggered by the patch per second
+    # of live time, e.g. a patch with a too low threshold triggering on the NSB.
+    # TODO: provisional limit, to be set from the patch rates of good nights
+    # -------------------------------------------------------------------------
+    - Metric:
+        name: "max_patch_rate_max"
+        input_source: "/r0/monitoring/telescope/event_rate"
+        table_column: "max_patch_rate"
+        array_element: SST
+        telescope_specific: true
+        descriptor: CameraStatisticsAggregator
+        descriptor_column: "max"
+        CameraStatisticsAggregator:
+          chunking_type: "SizeChunking"
+          SizeChunking:
+            chunk_size: 6
+            allow_undersized_tables: true
+        criteria:
+          - TelescopeRangeCriterion:
+              min_value:
+                - [type, "*", 0.0]
+              max_value:
+                - [type, "*", 200.0]
 
     # -------------------------------------------------------------------------
     # Cleaning of the pedestal events (as in sst1mpipe-process): fraction of the
