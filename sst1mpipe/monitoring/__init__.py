@@ -4,6 +4,7 @@ events with the ctapipe monitoring components (`ctapipe.monitoring`), and the ca
 coefficients computed from them, see the ``sst1mpipe-monitoring`` tool.
 """
 from .coefficients import VOLTAGE_DROP_CORRECTIONS, CameraCoefficientsCalculator
+from .event_statistics import compute_event_rates, compute_pedestal_statistics
 from .pixel_statistics import (
     ImageStatisticsCalculator,
     PedestalWaveformAggregator,
@@ -19,6 +20,8 @@ __all__ = [
     "PedestalWaveformAggregator",
     "WaveformStatisticsCalculator",
     "check_chunk_shift",
+    "compute_event_rates",
+    "compute_pedestal_statistics",
     "compute_pixel_statistics",
     "last_chunk_index",
     "VOLTAGE_DROP_CORRECTIONS",

@@ -7,11 +7,13 @@ from ctapipe.io import read_table
 
 pytest.importorskip("qualpipe")
 
+from conftest import OBSERVATION_RUNS, monitoring_source_args, run_process  # noqa: E402
 from sst1mpipe.quality import CameraStatisticsAggregator  # noqa: E402
+from sst1mpipe.resources import CONFIG_DIR  # noqa: E402
 from sst1mpipe.scripts.sst1mpipe_data_quality_tool import DEFAULT_CONFIG_FILE, DataQualityTool  # noqa: E402
 
 TEL_ID = 21
-METRICS = ("pedestal_image_std_median", "voltage_drop_factor_mean", "nsb_rate_median", "outlier_pixels_percentage", "pointing_altitude_min")
+METRICS = ("pedestal_image_std_median", "voltage_drop_factor_mean", "nsb_rate_median", "live_fraction_min", "cosmic_rate_mean", "outlier_pixels_percentage", "pointing_altitude_min")
 
 
 def run_data_quality(monitoring_file, output, *args, config=DEFAULT_CONFIG_FILE):
@@ -32,6 +34,17 @@ def test_default_config(observation_monitoring, tmp_path):
     # the monitoring data are copied in the output file
     coefficients = read_table(output, f"/dl1/monitoring/telescope/calibration/camera/coefficients/tel_{TEL_ID:03d}")
     assert len(coefficients) > 0
+
+
+def test_dl1_config(observation_monitoring, tmp_path):
+    """statistics of the cleaning of the pedestal events of the DL1 file of sst1mpipe-process"""
+    dl1 = tmp_path / "events.dl1.h5"
+    run_process(OBSERVATION_RUNS[TEL_ID]["path"], dl1, *monitoring_source_args(observation_monitoring[TEL_ID]))
+    output = tmp_path / "events.dl1_quality.h5"
+    tool = run_data_quality(dl1, output, config=CONFIG_DIR / "sst1mpipe_data_quality_dl1_config.yaml")
+    assert {metric for metric, _ in tool.summary} == {"pedestal_survival_fraction_max", "raised_threshold_fraction_max"}
+    for metric, _ in tool.summary:
+        assert len(read_table(output, f"/dl1/monitoring/telescope/quality/{metric}/tel_{TEL_ID:03d}")) > 0
 
 
 def test_thresholds_from_yaml(observation_monitoring, tmp_path):

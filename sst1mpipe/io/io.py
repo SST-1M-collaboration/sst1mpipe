@@ -625,6 +625,8 @@ def load_photon_list_sst1m(input_file, tel=None, config=None, table='astropy', e
 # and ADC samples (same structure, at the R0 level)
 R0_PIXEL_STATISTICS_GROUP = "/r0/monitoring/telescope/calibration/camera/pixel_statistics"
 DL1_PEDESTAL_GROUP = DL1_SKY_PEDESTAL_IMAGE_GROUP
+R0_EVENT_RATE_GROUP = "/r0/monitoring/telescope/event_rate"
+DL1_EVENT_STATISTICS_GROUP = "/dl1/monitoring/telescope/event_statistics"
 R0_PEDESTAL_GROUP = f"{R0_PIXEL_STATISTICS_GROUP}/sky_pedestal_waveform"
 
 
@@ -702,8 +704,8 @@ def attach_monitoring_file(monitoring_file, output_file):
 
     1. the data known by ctapipe (pointing, statistics of the images), with the ctapipe HDF5Merger
        (as ``ctapipe-merge --merge-strategy monitoring-only``)
-    2. the statistics of the ADC samples (``R0_PIXEL_STATISTICS_GROUP``), ignored by the
-       HDF5Merger: the whole group is copied. A run without pedestal events has none.
+    2. the statistics of the ADC samples (``R0_PIXEL_STATISTICS_GROUP``) and the event rates
+       (``R0_EVENT_RATE_GROUP``), ignored by the HDF5Merger: the whole groups are copied. A run without pedestal events has none.
 
     Parameters
     ----------
@@ -716,14 +718,15 @@ def attach_monitoring_file(monitoring_file, output_file):
     with HDF5Merger(output_path=output_file, append=True, merge_strategy="monitoring-only") as merger:
         merger(monitoring_file)
 
-    # 2. statistics of the ADC samples
+    # 2. statistics of the ADC samples and event rates
     with tables.open_file(monitoring_file) as source, tables.open_file(output_file, mode="a") as output:
-        if R0_PIXEL_STATISTICS_GROUP not in source:
-            return
-        parent = R0_PIXEL_STATISTICS_GROUP.rsplit("/", 1)[0]
-        if parent not in output:
-            output.create_group(*parent.rsplit("/", 1), createparents=True)
-        source.copy_node(R0_PIXEL_STATISTICS_GROUP, newparent=output.get_node(parent), recursive=True, overwrite=True)
+        for group in (R0_PIXEL_STATISTICS_GROUP, R0_EVENT_RATE_GROUP):
+            if group not in source:
+                continue
+            parent = group.rsplit("/", 1)[0]
+            if parent not in output:
+                output.create_group(*parent.rsplit("/", 1), createparents=True)
+            source.copy_node(group, newparent=output.get_node(parent), recursive=True, overwrite=True)
 
 
 #: groups of the monitoring data in the event files (ctapipe and sst1mpipe)

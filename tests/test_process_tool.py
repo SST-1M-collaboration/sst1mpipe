@@ -110,7 +110,9 @@ def test_process_without_monitoring_source(tmp_path, nsb_cleaner_pedestal_stds):
     assert np.isnan(info["raised_threshold_fraction"][0])
 
     with tables.open_file(output) as dl1:
-        assert "/dl0/monitoring" not in dl1 and "/r0/monitoring" not in dl1 and "/dl1/monitoring" not in dl1
+        assert "/dl0/monitoring" not in dl1 and "/r0/monitoring" not in dl1
+        # only the statistics of the cleaning of the pedestal events (data quality)
+        assert [g._v_name for g in dl1.get_node("/dl1/monitoring/telescope")] == ["event_statistics"]
     # without pointing, the DL1 file cannot be loaded for the reconstruction (DL2)
     with pytest.raises(SystemExit):
         load_dl1_sst1m(str(output), tel=f"tel_{tel_id:03d}")

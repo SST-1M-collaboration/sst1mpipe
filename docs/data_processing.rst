@@ -164,7 +164,15 @@ against thresholds per telescope (``TelescopeRangeCriterion``, ``TelescopeThresh
 configuration checks the noise of the pedestal images, the voltage drop correction factor, the NSB rate (0 to 600 MHz), the percentage
 of outlier pixels and the altitude of the pointing (zenith up to 70 deg). The results (pass/fail per chunk) are written in
 ``/dl1/monitoring/telescope/quality/<metric>/tel_XXX`` of the output file and summarized in the log; with
-``--fail-on-bad-quality`` the tool fails if a metric does not pass.
+``--fail-on-bad-quality`` the tool fails if a metric does not pass. It also checks the event rates written by
+``sst1mpipe-monitoring`` in ``/r0/monitoring/telescope/event_rate/tel_XXX``: the live fraction (recorded events /
+camera event numbers, i.e. the dead time) and the rate of the cosmic events per live time, to compare with the
+trigger rate of the simulated protons (the default range is a placeholder).
+
+The cleaning of the pedestal events is checked on the DL1 file of ``sst1mpipe-process`` (fraction of the pedestal
+events surviving the cleaning, fraction of the pixels with a raised picture threshold, per chunk of pedestal events
+in ``/dl1/monitoring/telescope/event_statistics/tel_XXX``) with
+``sst1mpipe/resources/config/sst1mpipe_data_quality_dl1_config.yaml``.
 
 
 .. _process_step:

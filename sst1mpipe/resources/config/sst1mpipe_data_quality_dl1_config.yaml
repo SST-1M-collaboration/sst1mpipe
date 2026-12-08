@@ -1,0 +1,58 @@
+# Data quality of the cleaning of the SST-1M DL1 files (sst1mpipe-process), checked with the CTAO qualpipe:
+#
+#   sst1mpipe-data-quality --input run.dl1.h5 --output run.dl1_quality.h5 \
+#       --config sst1mpipe/resources/config/sst1mpipe_data_quality_dl1_config.yaml
+#
+# The statistics of the cleaning of the pedestal events are written by sst1mpipe-process per chunk of
+# pedestal events (pedestal_chunk_size) in /dl1/monitoring/telescope/event_statistics/tel_XXX.
+# See sst1mpipe_data_quality_config.yaml for the metrics of the monitoring files.
+
+MetricEvaluator:
+  data_category: DL1_MONITORING
+  metrics:
+    # -------------------------------------------------------------------------
+    # Fraction of the pedestal events with pixels surviving the cleaning
+    # -------------------------------------------------------------------------
+    - Metric:
+        name: "pedestal_survival_fraction_max"
+        input_source: "/dl1/monitoring/telescope/event_statistics"
+        table_column: "pedestal_survival_fraction"
+        array_element: SST
+        telescope_specific: true
+        descriptor: CameraStatisticsAggregator
+        descriptor_column: "max"
+        CameraStatisticsAggregator:
+          chunking_type: "SizeChunking"
+          SizeChunking:
+            chunk_size: 1
+            allow_undersized_tables: true
+        criteria:
+          - TelescopeRangeCriterion:
+              min_value:
+                - [type, "*", 0.0]
+              max_value:
+                - [type, "*", 0.05]
+
+    # -------------------------------------------------------------------------
+    # Mean fraction of the pixels whose picture threshold is raised by the NSBImageCleaner
+    # (the range 0 to 1 of analysis/data_quality.py, to be tightened)
+    # -------------------------------------------------------------------------
+    - Metric:
+        name: "raised_threshold_fraction_max"
+        input_source: "/dl1/monitoring/telescope/event_statistics"
+        table_column: "raised_threshold_fraction"
+        array_element: SST
+        telescope_specific: true
+        descriptor: CameraStatisticsAggregator
+        descriptor_column: "max"
+        CameraStatisticsAggregator:
+          chunking_type: "SizeChunking"
+          SizeChunking:
+            chunk_size: 1
+            allow_undersized_tables: true
+        criteria:
+          - TelescopeRangeCriterion:
+              min_value:
+                - [type, "*", 0.0]
+              max_value:
+                - [type, "*", 1.0]

@@ -128,8 +128,8 @@ def test_process_with_monitoring_source(monitoring, tmp_path):
     # the monitoring data are copied into the DL1 file, the pointing is read by load_dl1_sst1m
     with tables.open_file(monitoring) as source, tables.open_file(output) as dl1:
         monitoring_tables = [t._v_pathname for t in source.walk_nodes("/", "Table") if "monitoring" in t._v_pathname]
-        # pointing, statistics of the ADC samples and of the images, camera calibration coefficients
-        assert len(monitoring_tables) == 4
+        # pointing, statistics of the ADC samples and of the images, camera calibration coefficients, event rates
+        assert len(monitoring_tables) == 5
         for path in monitoring_tables:
             np.testing.assert_array_equal(dl1.get_node(path).read(), source.get_node(path).read())
     # the pointing of the events is interpolated by ctapipe (HDF5EventSource) and by load_dl1_sst1m
@@ -151,7 +151,11 @@ def test_process_without_attached_monitoring(monitoring, tmp_path):
     output = tmp_path / "events.dl1.h5"
     run_process(INPUT_FILE, output, *monitoring_source_args(monitoring), "--ProcessorTool.attach_monitoring=False")
     with tables.open_file(output) as dl1:
-        assert "/dl0/monitoring" not in dl1 and "/r0/monitoring" not in dl1 and "/dl1/monitoring" not in dl1
+        assert "/dl0/monitoring" not in dl1 and "/r0/monitoring" not in dl1
+        assert [g._v_name for g in dl1.get_node("/dl1/monitoring/telescope")] == ["event_statistics"]
+        statistics = dl1.get_node(f"/dl1/monitoring/telescope/event_statistics/tel_{TEL_ID:03d}").read()
+        assert statistics["n_pedestals"].sum() == N_PEDESTALS
+        assert np.all(np.isfinite(statistics["raised_threshold_fraction"]))
 
 
 def test_events_without_monitoring(tmp_path):

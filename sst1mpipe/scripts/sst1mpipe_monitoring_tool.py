@@ -21,6 +21,9 @@ Content of the monitoring file:
   mean and median of the baseline, std (noise) of the samples and NSB rate (MHz, voltage drop
   model, from the std), in the table
   r0/monitoring/telescope/calibration/camera/pixel_statistics/<event type>_waveform/tel_XXX
+- rates of the events in chunks of event_rate_chunk_duration (compute_event_rates): live fraction
+  from the camera event numbers, rate of the cosmic events per live time, in the table
+  r0/monitoring/telescope/event_rate/tel_XXX
 - camera calibration coefficients (CameraCoefficientsCalculator), one row per chunk of the
   statistics of the ADC samples of the pedestal events of the run: factor (1 / charge drop due to
   the voltage drop) and outlier_mask (dead pixels), in the ctapipe table
@@ -53,7 +56,7 @@ from ctapipe.monitoring.outlier import OutlierDetector
 from tqdm import tqdm
 
 from sst1mpipe.calib import ImageSaturationCorrector, R0R1Calibrator
-from sst1mpipe.io import R0_PIXEL_STATISTICS_GROUP
+from sst1mpipe.io import R0_EVENT_RATE_GROUP, R0_PIXEL_STATISTICS_GROUP
 from sst1mpipe.io.containers import PEDESTAL_EVENT_TYPES
 from sst1mpipe.io.monitoring_source import LastChunkCoefficients
 from sst1mpipe.io.sst1m_event_source import SST1MEventSource
@@ -62,6 +65,7 @@ from sst1mpipe.monitoring import (
     ImageStatisticsCalculator,
     WaveformStatisticsCalculator,
     check_chunk_shift,
+    compute_event_rates,
     compute_pixel_statistics,
 )
 from sst1mpipe.utils.nsb_tools import SiPMVoltageDropModel
@@ -90,6 +94,12 @@ class MonitoringTool(Tool):
     overwrite = Bool(default_value=False, help="Overwrite the output file if it exists").tag(config=True)
 
     progress_bar = Bool(default_value=False, help="Show a progress bar during the event loop").tag(config=True)
+
+    event_rate_chunk_duration = Float(
+        default_value=10.0,
+        min=1e-3,
+        help="Duration of the chunks of the event rates (s)",
+    ).tag(config=True)
 
     pointing_update_interval = Float(
         default_value=1.0,
@@ -156,6 +166,8 @@ class MonitoringTool(Tool):
 
         # time of the first and last event of each telescope
         self.event_times = {}
+        # time (unix TAI), camera event number and cosmic (not pedestal) of the events of each telescope
+        self.event_numbers = defaultdict(list)
         # quantities of the pedestal events of each (telescope, event type), in the event loops
         self.pedestal_waveforms = defaultdict(list)
         self.pedestal_images = defaultdict(list)
@@ -173,6 +185,10 @@ class MonitoringTool(Tool):
                 time = event.tel[tel_id].dl0.trigger.time
                 first, _ = self.event_times.get(tel_id, (time, time))
                 self.event_times[tel_id] = (first, time)
+                self.event_numbers[tel_id].append((
+                    time.unix_tai, event.tel[tel_id].r0.camera_event_number,
+                    event.dl0.trigger.event_type not in PEDESTAL_EVENT_TYPES,
+                ))
             if event.dl0.trigger.event_type in PEDESTAL_EVENT_TYPES:
                 self.add_pedestal_waveforms(event, event.dl0.trigger.event_type)
         self.waveform_statistics = self.compute_statistics(self.pedestal_waveforms, self.waveform_calculator, "waveform")
@@ -283,6 +299,7 @@ class MonitoringTool(Tool):
         self.write_statistics_tables(self.waveform_statistics, "waveform", R0_PIXEL_STATISTICS_GROUP)
         self.write_statistics_tables(self.image_statistics, "image", DL1_PIXEL_STATISTICS_GROUP)
         self.write_coefficients_tables()
+        self.write_event_rate_tables()
         Provenance().add_output_file(str(self.output_path), role="Monitoring")
         self.log.info("Monitoring data written in %s", self.output_path)
 
@@ -350,6 +367,17 @@ class MonitoringTool(Tool):
             if table_type == event_type:
                 write_table(table, self.output_path, f"{DL1_CAMERA_COEFFICIENTS_GROUP}/tel_{tel_id:03d}")
                 self.log.info("Camera calibration coefficients of telescope %d: %d chunks", tel_id, len(table))
+
+    def write_event_rate_tables(self):
+        """Rates and live fraction of the events of each telescope (`~sst1mpipe.monitoring.compute_event_rates`)"""
+        for tel_id, rows in self.event_numbers.items():
+            time, number, is_cosmic = map(np.array, zip(*rows, strict=True))
+            table = compute_event_rates(time, number, is_cosmic, self.event_rate_chunk_duration * u.s)
+            write_table(table, self.output_path, f"{R0_EVENT_RATE_GROUP}/tel_{tel_id:03d}")
+            self.log.info(
+                "Event rate of telescope %d: %d chunks, live fraction %.3f",
+                tel_id, len(table), np.nanmean(table["live_fraction"]),
+            )
 
     def write_statistics_tables(self, statistics, column, group):
         """Statistics of each telescope and event type, in the tables ``group/<event type>_<column>/tel_XXX``"""

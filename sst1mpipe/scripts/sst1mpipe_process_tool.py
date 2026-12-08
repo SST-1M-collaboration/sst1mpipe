@@ -1,21 +1,22 @@
 import os
-from collections import Counter
+from collections import Counter, defaultdict
 
 import numpy as np
 from tqdm import tqdm
 from ctapipe.calib import CameraCalibrator
 from ctapipe.containers import SchedulingBlockType
 from ctapipe.core import Tool
-from ctapipe.core.traits import Bool, ComponentName, List, UseEnum, classes_with_traits, flag
+from ctapipe.core.traits import Bool, ComponentName, Int, List, UseEnum, classes_with_traits, flag
 from ctapipe.image import ImageProcessor
 from ctapipe.image.cleaning import NSBImageCleaner
-from ctapipe.io import EventSource, DataWriter, MonitoringSource
+from ctapipe.io import EventSource, DataWriter, MonitoringSource, write_table
 from ctapipe.reco import ShowerProcessor
 
 from sst1mpipe.calib import R0R1Calibrator, ImageSaturationCorrector
-from sst1mpipe.io import attach_monitoring_file, correct_shower_reuse, write_dl1_info
+from sst1mpipe.io import DL1_EVENT_STATISTICS_GROUP, attach_monitoring_file, correct_shower_reuse, write_dl1_info
 from sst1mpipe.io.containers import PEDESTAL_EVENT_TYPES
 from sst1mpipe.io.monitoring_source import SST1MMonitoringSource
+from sst1mpipe.monitoring import compute_pedestal_statistics
 from sst1mpipe.utils.cleaning import DBSCANImageCleaner, TimeDBSCANImageCleaner
 from sst1mpipe.io.zmq_event_source import ZMQEventSource
 from sst1mpipe.io.zmq_event_stream import ZMQEventPublisher
@@ -56,6 +57,8 @@ class ProcessorTool(Tool):
     they are calibrated and cleaned to count the fraction of them which survive the cleaning
     (n_survived_pedestals in /dl1/info). The average fraction of pixels whose picture threshold
     is raised by the NSBImageCleaner is also given in /dl1/info (raised_threshold_fraction).
+    Both are also written per chunk of pedestal_chunk_size pedestal events, for the data quality,
+    in /dl1/monitoring/telescope/event_statistics/tel_XXX (compute_pedestal_statistics).
     The shower geometry is reconstructed by the ShowerProcessor if the DL2 is written
     (DataWriter.write_dl2).
     """
@@ -121,6 +124,12 @@ class ProcessorTool(Tool):
             " calibration, e.g. SST1MMonitoringSource (monitoring file of sst1mpipe-monitoring)."
             " Later sources overwrite earlier ones if their monitoring types overlap."
         ),
+    ).tag(config=True)
+
+    pedestal_chunk_size = Int(
+        default_value=100,
+        min=1,
+        help="Number of pedestal events of the chunks of the statistics of the cleaning of the pedestal events",
     ).tag(config=True)
 
     attach_monitoring = Bool(
@@ -207,6 +216,8 @@ class ProcessorTool(Tool):
         self.n_survived_pedestals = 0
         # sum and number of the fractions of pixels with a raised picture threshold
         self._raised_threshold = [0.0, 0]
+        # time, event id, survived the cleaning, fraction of raised thresholds of the pedestal events of each telescope
+        self.pedestal_rows = defaultdict(list)
         self._writer_closed = False
         self._exit_stack.callback(self._close_writer)
 
@@ -251,6 +262,12 @@ class ProcessorTool(Tool):
             # the pedestal events are not written: fraction of them which survive the cleaning
             if is_pedestal:
                 self.n_survived_pedestals += any(tel_event.dl1 is not None and np.any(tel_event.dl1.image_mask) for tel_event in event.tel.values())
+                for tel_id, tel_event in event.tel.items():
+                    if tel_event.dl1 is not None:
+                        self.pedestal_rows[tel_id].append((
+                            tel_event.dl0.trigger.time.unix_tai, event.index.event_id,
+                            np.any(tel_event.dl1.image_mask), self.raised_fraction(event, tel_id),
+                        ))
                 continue
             if self.write_dl2:
                 self.shower_processor(event)
@@ -283,18 +300,19 @@ class ProcessorTool(Tool):
         Fraction of the pixels of the cleaned images whose picture threshold is raised by the
         NSBImageCleaner (pedestal_factor * std of the pedestal images above picture_threshold_pe)
         """
-        cleaner = self.image_processor.clean
-        if not isinstance(cleaner, NSBImageCleaner):
-            return
         for tel_id, tel_event in event.tel.items():
-            if tel_event.dl1 is None:
-                continue
-            std = event.tel[tel_id].monitoring.camera.pixel_statistics.pedestal_image.std
-            if std is None:
-                continue
-            raised = cleaner.pedestal_factor.tel[tel_id] * np.asarray(std) > cleaner.picture_threshold_pe.tel[tel_id]
-            self._raised_threshold[0] += np.mean(raised)
-            self._raised_threshold[1] += 1
+            fraction = self.raised_fraction(event, tel_id) if tel_event.dl1 is not None else np.nan
+            if np.isfinite(fraction):
+                self._raised_threshold[0] += fraction
+                self._raised_threshold[1] += 1
+
+    def raised_fraction(self, event, tel_id):
+        """Fraction of the pixels of the telescope with a raised picture threshold, NaN without NSBImageCleaner or statistics"""
+        cleaner = self.image_processor.clean
+        std = event.tel[tel_id].monitoring.camera.pixel_statistics.pedestal_image.std
+        if not isinstance(cleaner, NSBImageCleaner) or std is None:
+            return np.nan
+        return np.mean(cleaner.pedestal_factor.tel[tel_id] * np.asarray(std) > cleaner.picture_threshold_pe.tel[tel_id])
 
     @property
     def raised_threshold_fraction(self):
@@ -331,6 +349,10 @@ class ProcessorTool(Tool):
         if output_path is not None and self.event_source.is_simulation:
             # more than 20 uses of the showers are not in the CORSIKA run header
             correct_shower_reuse(output_path)
+        if output_path is not None:
+            for tel_id, rows in self.pedestal_rows.items():
+                table = compute_pedestal_statistics(*zip(*rows, strict=True), chunk_size=self.pedestal_chunk_size)
+                write_table(table, output_path, f"{DL1_EVENT_STATISTICS_GROUP}/tel_{tel_id:03d}")
         if self.attach_monitoring and output_path is not None:
             for monitoring_source in self.monitoring_sources:
                 for monitoring_file in getattr(monitoring_source, "input_files", []):
