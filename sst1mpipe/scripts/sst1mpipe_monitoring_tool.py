@@ -304,7 +304,10 @@ class MonitoringTool(Tool):
         cleaner = self.image_processor.clean
         rows = self.pedestal_images[tel_id, event_type]
         times = Time([time for time, _, _ in rows])
-        chunks = last_chunk_index(statistics["time_end"], times)
+        # the chunks follow the event order: their end times are not monotonic if the event times jump
+        end = statistics["time_end"]
+        order = np.argsort((end - end[0]).to_value(u.s), kind="stable")
+        chunks = order[last_chunk_index(end[order], times)]
         survived, raised = [], []
         for (_, _, image), peak_time, chunk in zip(rows, self.pedestal_peak_times[tel_id, event_type], chunks, strict=True):
             monitoring = CameraMonitoringContainer()
