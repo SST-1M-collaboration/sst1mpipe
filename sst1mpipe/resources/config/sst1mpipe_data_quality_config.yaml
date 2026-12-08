@@ -158,9 +158,9 @@ MetricEvaluator:
         criteria:
           - TelescopeRangeCriterion:
               min_value:
-                - [type, "*", 50.0]
+                - [type, "*", 300.0]
               max_value:
-                - [type, "*", 400.0]
+                - [type, "*", 2000.0]
 
     # -------------------------------------------------------------------------
     # Cleaning of the pedestal events (as in sst1mpipe-process): fraction of the
