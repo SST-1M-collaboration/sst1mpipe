@@ -11,7 +11,7 @@ from sst1mpipe.quality import CameraStatisticsAggregator, good_time_intervals, i
 from sst1mpipe.scripts.sst1mpipe_data_quality_tool import DEFAULT_CONFIG_FILE, DataQualityTool  # noqa: E402
 
 TEL_ID = 21
-METRICS = ("pedestal_image_std_median", "voltage_drop_factor_mean", "nsb_rate_median", "live_fraction_min", "cosmic_rate_mean", "pedestal_survival_fraction_max", "raised_threshold_fraction_max", "outlier_pixels_percentage", "pointing_altitude_min")
+METRICS = ("pedestal_image_std_median", "voltage_drop_factor_mean", "nsb_rate_median", "live_fraction_min", "cosmic_rate_mean", "pedestal_rate_mean", "pedestal_survival_fraction_max", "raised_threshold_fraction_max", "outlier_pixels_percentage", "pointing_altitude_min")
 
 
 def run_data_quality(monitoring_file, output, *args, config=DEFAULT_CONFIG_FILE):
@@ -89,9 +89,13 @@ def test_good_time_intervals():
         starts = np.array(starts, dtype=float)
         return Table(dict(time_start=Time(starts, format="unix_tai"), time_end=Time(starts + 10, format="unix_tai"), overall_pass=passes))
 
-    gti = good_time_intervals([results([0, 10, 20, 30], [True, False, True, True]), results([0, 20], [True, False])])
-    # bad: 10-20 (first metric), 20-30 (second metric), last chunk ends at 40
-    assert np.allclose(gti["start"].unix_tai, [0, 30]) and np.allclose(gti["stop"].unix_tai, [10, 40])
-    other = good_time_intervals([results([5, 15, 25], [True, True, True])])
-    stereo = intersect_time_intervals(gti, other)
-    assert np.allclose(stereo["start"].unix_tai, [5, 30]) and np.allclose(stereo["stop"].unix_tai, [10, 35])
+    # metric 1: bad 10-20; metric 2: no chunk 10-30 (e.g. no pedestal events), bad 40-50
+    metric_1 = results([0, 10, 20, 30, 40, 50], [True, False, True, True, True, True])
+    metric_2 = results([0, 30, 40, 50], [True, True, False, True])
+    gti = good_time_intervals([metric_1, metric_2], tolerance=1.0)
+    assert np.allclose(gti["start"].unix_tai, [0, 30, 50]) and np.allclose(gti["stop"].unix_tai, [10, 40, 60])
+    # gaps between the passing chunks shorter than the tolerance are merged
+    gti = good_time_intervals([results([0, 11, 22], [True, True, True])], tolerance=2.0)
+    assert np.allclose(gti["start"].unix_tai, [0]) and np.allclose(gti["stop"].unix_tai, [32])
+    stereo = intersect_time_intervals(gti, good_time_intervals([results([5, 15], [True, True])], tolerance=0.0))
+    assert np.allclose(stereo["start"].unix_tai, [5]) and np.allclose(stereo["stop"].unix_tai, [25])

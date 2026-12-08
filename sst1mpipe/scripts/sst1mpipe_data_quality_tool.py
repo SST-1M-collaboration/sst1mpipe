@@ -29,11 +29,10 @@ import tables
 from ctapipe.core import ToolConfigurationError
 from collections import defaultdict
 
-import astropy.units as u
 
 import numpy as np
 from ctapipe.io import read_table, write_table
-from ctapipe.core.traits import Bool, List, Path, flag
+from ctapipe.core.traits import Bool, Float, List, Path, flag
 
 try:
     from qualpipe.tools.metric_evaluator import MetricEvaluator
@@ -67,6 +66,10 @@ class DataQualityTool(MetricEvaluator):
 
     fail_on_bad_quality = Bool(
         False, help="Exit with an error if a chunk of a metric fails its criteria"
+    ).tag(config=True)
+
+    gti_tolerance = Float(
+        10.0, min=0, help="Maximum gap (s) between two passing chunks of a metric merged in one good time interval",
     ).tag(config=True)
 
     stereo_quality_files = List(
@@ -135,7 +138,7 @@ class DataQualityTool(MetricEvaluator):
                     results[int(element.rsplit("-", 1)[-1])].append(table)
         gtis = []
         for tel_id, tel_results in sorted(results.items()):
-            gti = good_time_intervals(tel_results)
+            gti = good_time_intervals(tel_results, self.gti_tolerance)
             gti["live_fraction"] = self.live_fraction(tel_id, gti)
             write_table(gti, self.output_path, f"{TEL_GTI_GROUP}/tel_{tel_id:03d}", overwrite=True)
             self.log.info("Telescope %d: %d good time intervals, %.1f s", tel_id, len(gti), np.sum(gti["stop"].unix_tai - gti["start"].unix_tai))
@@ -150,19 +153,19 @@ class DataQualityTool(MetricEvaluator):
             self.log.info("Stereo: %d good time intervals, %.1f s", len(stereo), np.sum(stereo["stop"].unix_tai - stereo["start"].unix_tai))
 
     def live_fraction(self, tel_id, gti):
-        """Mean live fraction (weighted by the elapsed time) of the chunks of the event rates starting in each interval, NaN without"""
+        """Mean live fraction of the chunks of the event rates in each interval (weighted by their overlap with it), NaN without"""
         path = f"{R0_EVENT_RATE_GROUP}/tel_{tel_id:03d}"
         with tables.open_file(self.input_url) as h5file:
             if path not in h5file:
                 return np.full(len(gti), np.nan)
         rates = read_table(self.input_url, path)
-        start = rates["time_start"].unix_tai
-        weight = u.Quantity(rates["elapsed_time"], u.s).to_value(u.s)
+        start, stop = rates["time_start"].unix_tai, rates["time_end"].unix_tai
         fraction = np.asarray(rates["live_fraction"])
         result = []
         for s, e in zip(gti["start"].unix_tai, gti["stop"].unix_tai, strict=True):
-            mask = (start >= s) & (start < e) & np.isfinite(fraction) & (weight > 0)
-            result.append(np.average(fraction[mask], weights=weight[mask]) if mask.any() else np.nan)
+            overlap = np.clip(np.minimum(stop, e) - np.maximum(start, s), 0, None)
+            mask = (overlap > 0) & np.isfinite(fraction)
+            result.append(np.average(fraction[mask], weights=overlap[mask]) if mask.any() else np.nan)
         return np.array(result)
 
     def quality_summary(self):

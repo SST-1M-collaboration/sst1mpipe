@@ -60,7 +60,7 @@ tests = [
 ]
 # data quality with the CTAO qualpipe (sst1mpipe-data-quality), not on PyPI
 quality = [
-  "qualpipe @ git+https://gitlab.cta-observatory.org/cta-computing/dpps/qualpipe/qualpipe.git",
+  "qualpipe @ git+https://gitlab.cta-observatory.org/cta-computing/dpps/qualpipe/qualpipe.git@b3c48c7bf21e04afb54601d6fc821364904fe3b1",
 ]
 docs = [
   "nbsphinx",

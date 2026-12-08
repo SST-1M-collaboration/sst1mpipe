@@ -11,37 +11,56 @@ def _table(intervals):
     return QTable(dict(start=Time(start, format="unix_tai"), stop=Time(stop, format="unix_tai")))
 
 
-def good_time_intervals(results):
+def _merge(intervals, tolerance):
+    """Union of intervals (start, stop), the intervals separated by less than ``tolerance`` merged"""
+    merged = []
+    for s, e in sorted(intervals):
+        if merged and s - merged[-1][1] <= tolerance:
+            merged[-1][1] = max(merged[-1][1], e)
+        else:
+            merged.append([s, e])
+    return merged
+
+
+def good_time_intervals(results, tolerance=10.0):
     """
-    Good time intervals of a telescope: from the first to the last chunk of the metrics, without
-    the chunks which fail their criteria (``overall_pass`` false) of any metric.
+    Good time intervals of a telescope: the time covered by passing chunks (``overall_pass``) of
+    every metric, without the chunks which fail any metric. The time not covered by a metric (no
+    chunk, e.g. no pedestal events) is not good. The passing chunks of a metric separated by less
+    than ``tolerance`` (s) are merged (gap between the last event of a chunk and the first of the next).
 
     Parameters
     ----------
     results: list of astropy.table.Table
         results of the metrics of the telescope (time_start, time_end, overall_pass per chunk)
+    tolerance: float
+        maximum gap (s) between two passing chunks of a metric merged in one interval
 
     Returns
     -------
     astropy.table.QTable
         start and stop (astropy Time) of the intervals
     """
-    start = min(Time(t["time_start"]).unix_tai.min() for t in results)
-    stop = max(Time(t["time_end"]).unix_tai.max() for t in results)
-    bad = sorted(
-        (s, e)
-        for t in results
-        for s, e, ok in zip(Time(t["time_start"]).unix_tai, Time(t["time_end"]).unix_tai, t["overall_pass"], strict=True)
-        if not ok
-    )
-    good = []
-    for s, e in bad:
-        if s > start:
-            good.append((start, s))
-        start = max(start, e)
-    if stop > start:
-        good.append((start, stop))
-    return _table(good)
+    covered, bad = [], []
+    for table in results:
+        chunks = zip(Time(table["time_start"]).unix_tai, Time(table["time_end"]).unix_tai, table["overall_pass"], strict=True)
+        passing = []
+        for s, e, ok in chunks:
+            (passing if ok else bad).append((s, e))
+        covered.append(_table(_merge(passing, tolerance)))
+    good = intersect_time_intervals(*covered)
+    # without the failing chunks (rolling chunks of a metric can overlap passing ones)
+    intervals = []
+    for s, e in zip(good["start"].unix_tai, good["stop"].unix_tai, strict=True):
+        for bs, be in _merge(bad, 0.0):
+            if bs > s:
+                intervals.append((s, min(bs, e)))
+            s = max(s, be)
+            if s >= e:
+                break
+        if e > s:
+            intervals.append((s, e))
+    return _table(intervals)
 
 
 def intersect_time_intervals(*gtis):

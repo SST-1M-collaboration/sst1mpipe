@@ -33,6 +33,7 @@ def compute_event_rates(time, camera_event_number, is_cosmic, chunk_duration=10 
     - ``elapsed_time``, ``live_time`` = elapsed_time * live_fraction
     - ``cosmic_rate``: cosmic events per second of live time (Hz), to compare with the trigger
       rate of the simulated protons
+    - ``pedestal_rate``: pedestal events per second of elapsed time (Hz), the rate of the pedestal trigger
     """
     time = np.asarray(time, dtype=np.float64)
     number = np.asarray(camera_event_number, dtype=np.int64)
@@ -54,6 +55,7 @@ def compute_event_rates(time, camera_event_number, is_cosmic, chunk_duration=10 
         table["live_fraction"] = live_fraction
         table["live_time"] = elapsed * live_fraction * u.s
         table["cosmic_rate"] = (table["n_cosmic"] / table["live_time"]).to(u.Hz)
+        table["pedestal_rate"] = ((table["n_events"] - table["n_cosmic"]) / table["elapsed_time"]).to(u.Hz)
     table["is_valid"] = np.isfinite(live_fraction) & (elapsed > 0)
     return table
 

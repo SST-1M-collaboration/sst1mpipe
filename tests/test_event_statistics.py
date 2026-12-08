@@ -12,6 +12,7 @@ def test_compute_event_rates():
     assert len(table) == 2
     np.testing.assert_allclose(table["live_fraction"], 0.5)
     np.testing.assert_allclose(table["cosmic_rate"].to_value(u.Hz), 450 / (9.98 * 0.5))
+    np.testing.assert_allclose(table["pedestal_rate"].to_value(u.Hz), 50 / 9.98)
     assert np.all(table["is_valid"])
     assert list(table["event_id_start"]) == [0, 1000]
 

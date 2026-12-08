@@ -112,6 +112,30 @@ MetricEvaluator:
               above: true
 
     # -------------------------------------------------------------------------
+    # Rate of the pedestal trigger (Hz): 100 Hz +- 10 Hz. A chunk without pedestal
+    # events has no statistics of the pixels (noise, NSB, coefficients)
+    # -------------------------------------------------------------------------
+    - Metric:
+        name: "pedestal_rate_mean"
+        input_source: "/r0/monitoring/telescope/event_rate"
+        table_column: "pedestal_rate"
+        array_element: SST
+        telescope_specific: true
+        descriptor: CameraStatisticsAggregator
+        descriptor_column: "mean"
+        CameraStatisticsAggregator:
+          chunking_type: "SizeChunking"
+          SizeChunking:
+            chunk_size: 1
+            allow_undersized_tables: true
+        criteria:
+          - TelescopeRangeCriterion:
+              min_value:
+                - [type, "*", 90.0]
+              max_value:
+                - [type, "*", 110.0]
+
+    # -------------------------------------------------------------------------
     # Rate of the cosmic events per live time (Hz), compared with the trigger rate of
     # the simulated protons: 0.7 to 1.3 x the simulated rate.
     # TODO: placeholder, the range below is a sanity range, to be replaced by 0.7 and 1.3 x

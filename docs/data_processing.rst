@@ -175,8 +175,9 @@ raised picture threshold, per chunk of pedestal events in ``/dl1/monitoring/tele
 The data quality pipeline is therefore ``sst1mpipe-monitoring`` then ``sst1mpipe-data-quality``, independent of
 ``sst1mpipe-process``.
 
-The good time intervals (GTI) of each telescope are the time from the first to the last chunk of the metrics without
-the chunks failing a metric, written with the mean live fraction of each interval in
+The good time intervals (GTI) of each telescope are the time covered by passing chunks of every metric (passing chunks
+separated by less than ``gti_tolerance``, 10 s, merged), without the chunks failing a metric: the time without chunks
+(e.g. without pedestal events, also checked by the rate of the pedestal trigger, 100 +- 10 Hz) is not good. They are written with the mean live fraction of each interval in
 ``/dl1/monitoring/telescope/quality/gti/tel_XXX``. For a stereo run, the quality files of the other telescopes are
 given with ``--DataQualityTool.stereo_quality_files``, and the stereo GTI (intersection of the GTIs of the telescopes)
 is written in ``/dl1/monitoring/subarray/quality/gti``.
