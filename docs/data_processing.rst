@@ -162,7 +162,7 @@ Each metric of the YAML configuration computes a statistic per chunk of a monito
 median noise of the pixels with the ``CameraStatisticsAggregator`` of ``sst1mpipe.quality``) and checks it
 against thresholds per telescope (``TelescopeRangeCriterion``, ``TelescopeThresholdCriterion``). The default
 configuration checks the noise of the pedestal images, the voltage drop correction factor, the NSB rate (0 to 600 MHz), the percentage
-of outlier pixels and the altitude of the pointing (zenith up to 70 deg). The results (pass/fail per chunk) are written in
+of outlier pixels and the altitude of the pointing (zenith up to 50 deg). The results (pass/fail per chunk) are written in
 ``/dl1/monitoring/telescope/quality/<metric>/tel_XXX`` of the output file and summarized in the log; with
 ``--fail-on-bad-quality`` the tool fails if a metric does not pass. It also checks the event rates written by
 ``sst1mpipe-monitoring`` in ``/r0/monitoring/telescope/event_rate/tel_XXX``: the live fraction (recorded events /
@@ -177,7 +177,7 @@ The data quality pipeline is therefore ``sst1mpipe-monitoring`` then ``sst1mpipe
 
 The good time intervals (GTI) of each telescope are the time covered by passing chunks of every metric (passing chunks
 separated by less than ``gti_tolerance``, 10 s, merged), without the chunks failing a metric: the time without chunks
-(e.g. without pedestal events, also checked by the rate of the pedestal trigger, 100 +- 10 Hz) is not good. They are written with the mean live fraction of each interval in
+(e.g. without pedestal events, also checked by the rate of the pedestal trigger, 100 +- 5 Hz) is not good. They are written with the mean live fraction of each interval in
 ``/dl1/monitoring/telescope/quality/gti/tel_XXX``. For a stereo run, the quality files of the other telescopes are
 given with ``--DataQualityTool.stereo_quality_files``, and the stereo GTI (intersection of the GTIs of the telescopes)
 is written in ``/dl1/monitoring/subarray/quality/gti``.

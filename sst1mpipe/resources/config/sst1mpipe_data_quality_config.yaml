@@ -108,11 +108,11 @@ MetricEvaluator:
         criteria:
           - TelescopeThresholdCriterion:
               threshold:
-                - [type, "*", 0.9]
+                - [type, "*", 0.95]
               above: true
 
     # -------------------------------------------------------------------------
-    # Rate of the pedestal trigger (Hz): 100 Hz +- 10 Hz. A chunk without pedestal
+    # Rate of the pedestal trigger (Hz): 100 Hz +- 5 Hz. A chunk without pedestal
     # events has no statistics of the pixels (noise, NSB, coefficients)
     # -------------------------------------------------------------------------
     - Metric:
@@ -131,14 +131,14 @@ MetricEvaluator:
         criteria:
           - TelescopeRangeCriterion:
               min_value:
-                - [type, "*", 90.0]
+                - [type, "*", 95.0]
               max_value:
-                - [type, "*", 110.0]
+                - [type, "*", 105.0]
 
     # -------------------------------------------------------------------------
     # Rate of the cosmic events per live time (Hz), compared with the trigger rate of
     # the simulated protons: 0.7 to 1.3 x the simulated rate.
-    # TODO: placeholder, the range below is a sanity range, to be replaced by 0.7 and 1.3 x
+    # TODO: provisional range, to be compared with 0.7 and 1.3 x
     # the simulated proton trigger rate of each telescope
     # -------------------------------------------------------------------------
     - Metric:
@@ -157,9 +157,9 @@ MetricEvaluator:
         criteria:
           - TelescopeRangeCriterion:
               min_value:
-                - [type, "*", 10.0]
+                - [type, "*", 50.0]
               max_value:
-                - [type, "*", 5000.0]
+                - [type, "*", 400.0]
 
     # -------------------------------------------------------------------------
     # Cleaning of the pedestal events (as in sst1mpipe-process): fraction of the
@@ -188,7 +188,7 @@ MetricEvaluator:
     # -------------------------------------------------------------------------
     # Mean fraction of the pixels whose picture threshold is raised by the
     # NSBImageCleaner
-    # TODO: placeholder, the range 0 to 1 of analysis/data_quality.py cuts nothing, to be tightened
+    # TODO: provisional range
     # -------------------------------------------------------------------------
     - Metric:
         name: "raised_threshold_fraction_max"
@@ -208,7 +208,7 @@ MetricEvaluator:
               min_value:
                 - [type, "*", 0.0]
               max_value:
-                - [type, "*", 1.0]
+                - [type, "*", 0.05]
 
     # -------------------------------------------------------------------------
     # Dead pixels: percentage of outlier pixels of the camera calibration coefficients
@@ -229,12 +229,12 @@ MetricEvaluator:
         criteria:
           - TelescopeThresholdCriterion:
               threshold:
-                - [type, "*", 10.0]
+                - [type, "*", 8.0]
               above: false
 
     # -------------------------------------------------------------------------
-    # Pointing: lowest altitude of the telescope (zenith <= 70 deg). The pointing table
-    # is in rad: 0.3491 rad = 20 deg
+    # Pointing: lowest altitude of the telescope, 40 to 90 deg (zenith 0 to 50 deg).
+    # The pointing table is in rad: 0.6981 rad = 40 deg, 1.5708 rad = 90 deg
     # -------------------------------------------------------------------------
     - Metric:
         name: "pointing_altitude_min"
@@ -250,7 +250,8 @@ MetricEvaluator:
             chunk_size: 1000
             allow_undersized_tables: true
         criteria:
-          - TelescopeThresholdCriterion:
-              threshold:
-                - [type, "*", 0.3491]
-              above: true
+          - TelescopeRangeCriterion:
+              min_value:
+                - [type, "*", 0.6981]
+              max_value:
+                - [type, "*", 1.5708]
