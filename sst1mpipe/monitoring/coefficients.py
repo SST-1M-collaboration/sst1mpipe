@@ -31,8 +31,6 @@ class CameraCoefficientsCalculator(TelescopeComponent):
       the model (no extrapolation, warning). The ctapipe CameraCalibrator multiplies the charges by it.
     - ``outlier_mask``: the dead pixels (``flag_dead_pixels``), i.e. the pixels without statistics
       (outliers of the monitoring), whose charge is interpolated by the CameraCalibrator
-    - ``nsb_rate``: NSB rate per pixel (MHz) from the median over the camera of the variance of
-      the ADC samples (`~sst1mpipe.utils.nsb_tools.SiPMVoltageDropModel.nsb_rate`), for the data quality
     - ``pedestal_offset`` and ``time_shift``: 0 (the pedestal is subtracted by the R0R1Calibrator)
     """
 
@@ -102,8 +100,6 @@ class CameraCoefficientsCalculator(TelescopeComponent):
         if not self.flag_dead_pixels.tel[tel_id]:
             dead = np.zeros_like(dead)
         zeros = np.zeros(std.shape, dtype=np.float32)
-        low, high = self.voltage_drop_model.variance_range(tel_id)
-        median_variance = np.clip(np.nanmedian(std**2, axis=(-2, -1)), low, high)
         return QTable(dict(
             time=statistics["time_end"],
             time_start=statistics["time_start"],
@@ -111,7 +107,6 @@ class CameraCoefficientsCalculator(TelescopeComponent):
             pedestal_offset=zeros,
             factor=(1 / self.charge_drop(tel_id, std)).astype(np.float32),
             time_shift=zeros.copy(),
-            nsb_rate=self.voltage_drop_model.nsb_rate(tel_id, median_variance).astype(np.float32),
             outlier_mask=dead,
             is_valid=np.asarray(statistics["is_valid"], dtype=bool),
         ))

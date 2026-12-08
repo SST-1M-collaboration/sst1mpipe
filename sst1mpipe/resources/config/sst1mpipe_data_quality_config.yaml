@@ -65,16 +65,17 @@ MetricEvaluator:
                 - [type, "*", 1.3]
 
     # -------------------------------------------------------------------------
-    # NSB rate per pixel (MHz) of the camera calibration coefficients (voltage drop model)
+    # NSB rate (MHz): median over the camera of the NSB rate of the pixels, next to the
+    # std of the ADC samples of the pedestal events (voltage drop model)
     # -------------------------------------------------------------------------
     - Metric:
-        name: "nsb_rate_max"
-        input_source: "camera/coefficients"
+        name: "nsb_rate_median"
+        input_source: "/r0/monitoring/telescope/calibration/camera/pixel_statistics/sky_pedestal_waveform"
         table_column: "nsb_rate"
         array_element: SST
         telescope_specific: true
         descriptor: CameraStatisticsAggregator
-        descriptor_column: "max"
+        descriptor_column: "median"
         CameraStatisticsAggregator:
           chunking_type: "SizeChunking"
           SizeChunking:

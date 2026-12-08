@@ -5,10 +5,12 @@ sst1mpipe-monitoring checked against thresholds with the CTAO qualpipe ``MetricE
 
 The metrics and their criteria are configured in YAML (``MetricEvaluator.metrics``), e.g. the
 default configuration ``sst1mpipe/resources/config/sst1mpipe_data_quality_config.yaml``: noise of the
-pixels (std of the pedestal images), voltage drop correction factor, percentage of outlier pixels and
+pixels (std of the pedestal images), NSB rate, voltage drop correction factor, percentage of outlier pixels and
 altitude of the pointing. Each metric computes a statistic per chunk of rows of a monitoring table
 (qualpipe descriptor or ctapipe aggregator, e.g. the sst1mpipe `CameraStatisticsAggregator`) and checks
-it with the criteria (``TelescopeRangeCriterion``, ``TelescopeThresholdCriterion``, ...).
+it with the criteria (``TelescopeRangeCriterion``, ``TelescopeThresholdCriterion``, ...). The
+``input_source`` is a ctapipe ``TelescopeMonitoringType`` (e.g. ``camera/coefficients``) or the HDF5
+group of a table per telescope (``/r0/monitoring/...``, ``tel_XXX`` added).
 
 The output file is a copy of the monitoring file with the results of the metrics, one row per chunk
 with the pass/fail of each criterion, in ``/dl1/monitoring/telescope/quality/<metric>/tel_XXX``. A
@@ -23,7 +25,9 @@ Usage::
         --output SST1M1_20260120_1179.quality.h5 \\
         --config sst1mpipe/resources/config/sst1mpipe_data_quality_config.yaml
 """
+import tables
 from ctapipe.core import ToolConfigurationError
+from ctapipe.io import read_table
 from ctapipe.core.traits import Bool, flag
 
 try:
@@ -65,6 +69,26 @@ class DataQualityTool(MetricEvaluator):
             "Only log the metrics which fail their criteria",
         ),
     }
+
+    def _monitoring_exists(self):
+        exists = super()._monitoring_exists()
+
+        def exists_or_table(key):
+            tel_id, source, _ = key
+            if not source.startswith("/"):
+                return exists(key)
+            with tables.open_file(self.input_url) as h5file:
+                return f"{source}/tel_{tel_id:03d}" in h5file
+
+        return exists_or_table
+
+    def _read_data(self, metric, tel_id=None):
+        # an input_source starting with "/" is the HDF5 group of a table per telescope of the
+        # monitoring file, e.g. the statistics of the ADC samples of the pedestal events in
+        # /r0/monitoring/..., which the ctapipe monitoring source does not read
+        if metric.input_source.startswith("/") and metric.telescope_specific:
+            return read_table(self.input_url, f"{metric.input_source}/tel_{tel_id:03d}")
+        return super()._read_data(metric, tel_id)
 
     def finish(self):
         super().finish()

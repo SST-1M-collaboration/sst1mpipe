@@ -18,7 +18,8 @@ Content of the monitoring file:
   dl0/monitoring/telescope/pointing/tel_XXX (read by the ctapipe PointingInterpolator)
 - statistics of the ADC samples of the pedestal events (WaveformStatisticsCalculator), in rolling
   chunks of pedestal events (a chunk of the last chunk_size pedestal events every chunk_shift):
-  mean and median of the baseline, std (noise) of the samples, in the table
+  mean and median of the baseline, std (noise) of the samples and NSB rate (MHz, voltage drop
+  model, from the std), in the table
   r0/monitoring/telescope/calibration/camera/pixel_statistics/<event type>_waveform/tel_XXX
 - camera calibration coefficients (CameraCoefficientsCalculator), one row per chunk of the
   statistics of the ADC samples of the pedestal events of the run: factor (1 / charge drop due to
@@ -175,6 +176,12 @@ class MonitoringTool(Tool):
             if event.dl0.trigger.event_type in PEDESTAL_EVENT_TYPES:
                 self.add_pedestal_waveforms(event, event.dl0.trigger.event_type)
         self.waveform_statistics = self.compute_statistics(self.pedestal_waveforms, self.waveform_calculator, "waveform")
+        model = self.coefficients_calculator.voltage_drop_model
+        for (tel_id, _), table in self.waveform_statistics.items():
+            # NSB rate of the pixels from the std of the ADC samples (limited to the range of the model)
+            low, high = model.variance_range(tel_id)
+            variance = np.clip(np.asarray(table["std"], dtype=np.float64) ** 2, low, high)
+            table["nsb_rate"] = model.nsb_rate(tel_id, variance).astype(np.float32)
         if len(self.waveform_statistics) == 0:
             return
         self.coefficients = {
