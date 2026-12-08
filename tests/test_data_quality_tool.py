@@ -73,12 +73,16 @@ def test_camera_statistics_aggregator():
     from astropy.table import Table
     from astropy.time import Time
 
-    data = np.array([[1.0, 2.0, np.nan], [3.0, 4.0, 5.0]])
+    import astropy.units as u
+
+    data = np.array([[1.0, 2.0, np.nan], [3.0, 4.0, 5.0]]) * u.MHz
     table = Table({"time": Time([0, 1], format="unix"), "event_id": [1, 2], "std": data})
     result = CameraStatisticsAggregator(chunking_type="SizeChunking")(table, col_name="std")
     # one chunk of the two rows (SizeChunking.chunk_size larger than the table)
     assert len(result) == 1
     assert result["median"][0] == 3.0 and result["min"][0] == 1.0 and result["max"][0] == 5.0
+    # no unit: compared with the plain numbers of the YAML criteria (qualpipe refuses MHz vs number)
+    assert result["median"].unit is None
 
 
 def test_good_time_intervals():

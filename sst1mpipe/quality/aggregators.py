@@ -35,5 +35,6 @@ class CameraStatisticsAggregator(BaseAggregator):
         results_dict["max"].append(values.max())
 
     def _set_result_units(self, table, unit):
-        for name in self._COLUMNS:
-            table[name].unit = unit
+        # no unit: the thresholds of the YAML config are plain numbers (in the unit of the input
+        # column, e.g. MHz, Hz, rad), qualpipe refuses to compare a quantity with a plain number
+        pass
