@@ -2,7 +2,6 @@ import logging
 import math
 
 import astropy.units as u
-import matplotlib.pyplot as plt
 import numpy as np
 from astropy.coordinates import AltAz, Angle, SkyCoord, SkyOffsetFrame
 from astropy.time import Time
@@ -10,7 +9,6 @@ from ctapipe.coordinates import CameraFrame
 from gammapy.data import DataStore
 from gammapy.stats import WStatCountsStatistic
 
-from sst1mpipe.performance import get_theta
 
 
 def add_reco_ra_dec(data, horizon_frame=None):
@@ -315,93 +313,6 @@ def get_theta_off_stereo(data, n_off=1, on_region=None, wobbles=None):
 
             theta2_off[w_mask, i_off-1] = np.array(dl2_photon_list_off['theta']**2)
         #print(theta2_off.shape)
-
-    return theta2_off, off_radec
-
-
-def get_theta_off(
-        data, n_off=1, horizon_frame=None,
-        camera_frame=None, plot=False):
-    """
-    Calculates theta^2 for OFF regions regularly distributed around
-    the center of the FoV at the same offset as the ON region. It
-    also plots theta^2 for each off region.
-
-    Parameters
-    ----------
-    data: astropy.table.Table
-    n_off: int
-    horizon_frame: astropy.coordinates.AltAz
-    camera_frame: ctapipe.coordinates.CameraFrame
-    plot: bool
-
-    Returns
-    -------
-    theta2_off: numpy.ndarray
-        One column per OFF region
-    off_radec: list of astropy.coordinates.SkyCoord
-
-    """
-
-    true_source_position = [data['source_x'], data['source_y']]
-
-    step = 2 * np.pi / (n_off + 1)
-    angles = np.arange(0, 2 * np.pi, step)
-    off_point = 0
-
-    # ra dec of the off regions
-    off_radec = []
-
-    if plot:
-        fig, ax = plt.subplots(1, len(angles)-1, figsize=(25,5))
-
-    for i, angle in enumerate(angles):
-
-        if angle > 0:
-            x_off = np.cos(angle) * true_source_position[0] - np.sin(angle) * true_source_position[1]
-            y_off = np.sin(angle) * true_source_position[0] + np.cos(angle) * true_source_position[1]
-
-            off_source_position = [x_off, y_off]
-            off_source_position[0].name = 'source_x'
-            off_source_position[1].name = 'source_y'
-
-            off_altaz = camera_to_altaz(
-                np.array(off_source_position[0]) * u.m,
-                np.array(off_source_position[1]) * u.m,
-                horizon_frame=horizon_frame,
-                camera_frame=camera_frame
-            )
-
-            wobbles = np.unique(np.array(data['wobble']))
-            for w in wobbles:
-                w_mask = data['wobble'] == w
-                off_radec.append(off_altaz[w_mask][0].transform_to('icrs'))
-
-            # theta for OFF coordinates, reflected background
-            dl2_photon_list_off = get_theta(
-                data.copy(),
-                zero_alt=off_altaz.alt.value,
-                zero_az=off_altaz.az.value
-            )
-            dl2_photon_list_off['theta'] = dl2_photon_list_off['theta'].to(u.deg)
-
-            if plot:
-                if len(angles) > 2:
-                    axx = ax[i-1]
-                else:
-                    axx = ax
-                axx.hist(data['theta']**2, bins=12, range=[0, 0.5], alpha=0.5, color='blue', label='ON')
-                axx.hist(dl2_photon_list_off['theta']**2, bins=12, range=[0, 0.5], alpha=0.5, color='orange', label='OFF')
-                axx.set_xlabel("$\\theta^{2} [deg^{2}]$")
-                axx.legend()
-
-            if off_point == 0:
-                theta2_off = np.array(dl2_photon_list_off['theta']**2)
-                theta2_off = np.expand_dims(theta2_off, axis=1)
-            else:
-                th2 = np.array(dl2_photon_list_off['theta']**2)
-                theta2_off = np.concatenate((theta2_off, np.expand_dims(th2, axis=1)), axis=1)
-            off_point += 1
 
     return theta2_off, off_radec
 

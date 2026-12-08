@@ -231,6 +231,7 @@ The IRF files are compatible with gammapy:
     aeff = EffectiveAreaTable2D.read("irf_point_like.fits.gz", hdu="EFFECTIVE AREA")
     edisp = EnergyDispersion2D.read("irf_point_like.fits.gz", hdu="ENERGY DISPERSION")
 
+The figures of the IRFs and of the benchmarks are made by ``sst1mpipe-plot-irfs``, see :ref:`performance`.
 
 
 .. _dl2_dl3:
@@ -269,7 +270,41 @@ HDU index files indexing all DL3s to be used in the final analysis.
 
 .. _performance:
 
-RF performance and sensitivity
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Performance and sensitivity
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-TBD
+The performance is in the IRFs (``irf_point_like.fits.gz``, used for the DL3 and the high level
+analysis) and the benchmarks (``benchmarks_point_like.fits.gz``: energy bias and resolution, angular
+resolution, sensitivity) of ``sst1mpipe-compute-irf`` (see :ref:`dl2_irfs`), and
+the performance of the models in the figures of the training tools, see :doc:`ml_reconstruction`.
+``sst1mpipe-plot-irfs`` makes one figure per quantity (effective area, energy bias and resolution,
+energy migration, angular resolution, cuts, background rate, sensitivity in 50 h, and with the DL2
+the gammaness distributions and the ROC curve), with the same axis limits for all the figures.
+Each ``--irf <label>=<directory>`` (``irf_point_like.fits.gz``, ``benchmarks_point_like.fits.gz``,
+``cuts.fits``) is a series, e.g. to compare the mono analysis of each telescope and the stereo:
+
+.. code-block:: console
+
+    sst1mpipe-plot-irfs --irf tel1=irf/tel1 --irf tel2=irf/tel2 --irf stereo=irf/stereo \
+        --dl2 stereo=dl2/stereo -o plots
+
+``--reference <label>=<directory>`` draws IRF directories of the same format as lines: the
+published performance is in ``sst1mpipe/resources/reference`` (``ref:<directory>``), with the
+quantities published only:
+
+- ``crab_paper_2025/<mode>/ze<zenith>``: the SST-1M Crab paper (arXiv:2506.01733), ``tel1`` and
+  ``stereo`` at ``ze30``, ``ze50`` (energy bias and resolution, angular
+  resolution, sensitivity), ``tel1``, ``tel2``, ``stereo`` at ``ze20`` (effective area)
+- ``ctao_prod5/<site>/ze<zenith>``: the official CTAO prod5 v0.1 performance (https://doi.org/10.5281/zenodo.5499840),
+  ``north`` and ``south`` (Alpha configurations, average azimuth, 50 h) at ``ze20``, ``ze40``, ``ze60``:
+  sensitivity, effective area and angular resolution
+- sensitivity of other instruments, read on the figures of their publications: ``lhaaso_1yr``,
+  ``hawc_1yr``, ``veritas_50h``, ``hess_50h``, ``astri_50h``
+
+.. image:: _static/irf/reference_sensitivities.png
+
+.. code-block:: console
+
+    sst1mpipe-plot-irfs --irf stereo=irf/stereo \
+        --reference "paper, 30 deg=ref:crab_paper_2025/stereo/ze30" \
+        --reference "ASTRI Mini-Array=ref:astri_50h" -o plots_paper

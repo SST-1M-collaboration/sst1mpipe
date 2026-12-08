@@ -17,9 +17,7 @@ from .utils import (
     camera_to_altaz,
     check_mc,
     check_output_dl1,
-    check_same_shower_fraction,
     clip_alt,
-    correct_number_simulated_showers,
     disp,
     event_selection,
     get_avg_pointing,
@@ -43,7 +41,6 @@ from .utils import (
     SIMULATION_OBSTIME,
     get_telescopes,
     get_trigger_time_ns,
-    mc_correct_shower_reuse,
     simbad_query,
     stereo_var_cuts,
 )
