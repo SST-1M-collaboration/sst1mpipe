@@ -16,6 +16,8 @@ statistics are those of the last chunk ended before it (`last_chunk_index`).
 The two calculators are distinct classes, so that they are configured separately,
 e.g. ``{"WaveformStatisticsCalculator": {"PedestalWaveformAggregator": {"SizeChunking": {"chunk_size": 100}}}}``.
 """
+import warnings
+
 import astropy.units as u
 import numpy as np
 from ctapipe.containers import ChunkStatisticsContainer
@@ -51,7 +53,15 @@ class PedestalWaveformAggregator(StatisticsAggregator):
             mask = np.broadcast_to(masked_elements_of_sample, np.shape(data))
         data = np.ma.masked_invalid(np.ma.array(data, mask=mask))
         means, stds = data[:, 0], data[:, 1]
-        quantiles = np.nanquantile(np.ma.filled(means.astype(float), np.nan), list(self._QUANTILES.values()), axis=0)
+        values = np.ma.filled(means.astype(float), np.nan)
+        # np.nanquantile loops over the pixels in python: vectorized np.quantile for the pixels without NaN
+        q = list(self._QUANTILES.values())
+        quantiles = np.quantile(values, q, axis=0)
+        with_nan = np.isnan(values).any(axis=0)
+        if with_nan.any():
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", RuntimeWarning)  # all-NaN pixels
+                quantiles[:, with_nan] = np.nanquantile(values[:, with_nan], q, axis=0)
         return ChunkStatisticsContainer(
             **dict(zip(self._QUANTILES, quantiles, strict=True)),
             n_events=np.count_nonzero(~np.ma.getmaskarray(means), axis=0),
