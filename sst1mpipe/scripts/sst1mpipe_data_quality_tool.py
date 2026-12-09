@@ -31,6 +31,8 @@ from ctapipe.core import ToolConfigurationError
 from collections import defaultdict
 
 import astropy.units as u
+from astropy.time import Time
+from gammapy.data import GTI
 
 
 import numpy as np
@@ -55,6 +57,8 @@ __all__ = ["DataQualityTool", "DEFAULT_CONFIG_FILE", "main"]
 DEFAULT_CONFIG_FILE = CONFIG_DIR / "sst1mpipe_data_quality_config.yaml"
 TEL_GTI_GROUP = "/dl1/monitoring/telescope/quality/gti"
 STEREO_GTI_TABLE = "/dl1/monitoring/subarray/quality/gti"
+#: reference of the times of the GTI FITS file (MJDREF of the DL3 files, TT)
+GTI_TIME_REFERENCE = Time(51910, format="mjd", scale="tt")
 
 
 class DataQualityTool(MetricEvaluator):
@@ -80,6 +84,15 @@ class DataQualityTool(MetricEvaluator):
         help="PDF file of the plots of the metrics as a function of time, with the stereo_quality_files",
     ).tag(config=True)
 
+    gti_file = Path(
+        None, allow_none=True, directory_ok=False,
+        help=(
+            "FITS file of the good time intervals, GTI HDU of the gamma-astro-data-formats (START, STOP in s"
+            " since MJDREF 51910 TT, read by gammapy GTI.read): the stereo GTI with the stereo_quality_files,"
+            " else the GTI of the telescope"
+        ),
+    ).tag(config=True)
+
     stereo_quality_files = List(
         Path(exists=True, directory_ok=False),
         default_value=[],
@@ -89,7 +102,7 @@ class DataQualityTool(MetricEvaluator):
         ),
     ).tag(config=True)
 
-    aliases = {**MetricEvaluator.aliases, "plot": "DataQualityTool.plot"}
+    aliases = {**MetricEvaluator.aliases, "plot": "DataQualityTool.plot", "gti-file": "DataQualityTool.gti_file"}
 
     flags = {
         **MetricEvaluator.flags,
@@ -167,10 +180,15 @@ class DataQualityTool(MetricEvaluator):
             with tables.open_file(path) as h5file:
                 names = [node._v_name for node in h5file.get_node(TEL_GTI_GROUP)]
             gtis += [read_table(path, f"{TEL_GTI_GROUP}/{name}") for name in names]
+        gti = gtis[0] if gtis else None
         if self.stereo_quality_files and gtis:
-            stereo = intersect_time_intervals(*gtis)
-            write_table(stereo, self.output_path, STEREO_GTI_TABLE, overwrite=True)
-            self.log.info("Stereo: %d good time intervals, %.1f s", len(stereo), np.sum(stereo["stop"].unix_tai - stereo["start"].unix_tai))
+            gti = intersect_time_intervals(*gtis)
+            write_table(gti, self.output_path, STEREO_GTI_TABLE, overwrite=True)
+            self.log.info("Stereo: %d good time intervals, %.1f s", len(gti), np.sum(gti["stop"].unix_tai - gti["start"].unix_tai))
+        if self.gti_file is not None and gti is not None:
+            # same time reference as the DL3 files
+            GTI.create(gti["start"], gti["stop"], reference_time=GTI_TIME_REFERENCE).write(self.gti_file, overwrite=True)
+            self.log.info("Good time intervals written in %s", self.gti_file)
 
     def live_fraction(self, tel_id, gti):
         """Mean live fraction of the chunks of the event rates in each interval (weighted by their overlap with it), NaN without"""

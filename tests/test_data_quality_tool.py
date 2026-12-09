@@ -45,10 +45,16 @@ def test_default_config(observation_monitoring, tmp_path):
     config = tmp_path / "config.yaml"
     config.write_text(DEFAULT_CONFIG_FILE.read_text().replace('[type, "*", 99.5]', '[type, "*", 9.5]'))
     output = tmp_path / "short_run.quality.h5"
-    run_data_quality(observation_monitoring[TEL_ID], output, "--fail-on-bad-quality", config=config)
+    gti_file = tmp_path / "short_run.gti.fits"
+    run_data_quality(observation_monitoring[TEL_ID], output, "--fail-on-bad-quality", f"--gti-file={gti_file}", config=config)
     gti = read_table(output, f"/dl1/monitoring/telescope/quality/gti/tel_{TEL_ID:03d}")
     assert len(gti) == 1 and gti["stop"][0] > gti["start"][0]
     assert 0 < gti["live_fraction"][0] <= 1
+    # the same GTI in the GADF FITS file, read by gammapy
+    from gammapy.data import GTI
+    fits_gti = GTI.read(gti_file)
+    np.testing.assert_allclose((fits_gti.time_start - gti["start"]).to_value("s"), 0, atol=1e-6)
+    np.testing.assert_allclose((fits_gti.time_stop - gti["stop"]).to_value("s"), 0, atol=1e-6)
     # the monitoring data are copied in the output file
     coefficients = read_table(output, f"/dl1/monitoring/telescope/calibration/camera/coefficients/tel_{TEL_ID:03d}")
     assert len(coefficients) > 0

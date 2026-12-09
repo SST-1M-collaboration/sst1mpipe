@@ -180,7 +180,11 @@ separated by less than ``gti_tolerance``, 10 s, merged), without the chunks fail
 (e.g. without pedestal events, also checked by the rate of the pedestal trigger, 100 +- 5 Hz) is not good. They are written with the mean live fraction of each interval in
 ``/dl1/monitoring/telescope/quality/gti/tel_XXX``. For a stereo run, the quality files of the other telescopes are
 given with ``--DataQualityTool.stereo_quality_files``, and the stereo GTI (intersection of the GTIs of the telescopes)
-is written in ``/dl1/monitoring/subarray/quality/gti``.
+is written in ``/dl1/monitoring/subarray/quality/gti``. With ``--gti-file <file>.fits``, the stereo GTI (or the GTI of
+the telescope without ``stereo_quality_files``) is also written in a FITS file, ``GTI`` HDU of the
+`gamma-astro-data-formats <https://gamma-astro-data-formats.readthedocs.io/en/v0.1/events/gti.html>`_ (``START``,
+``STOP`` in s since ``MJDREF`` 51910 TT, as the DL3 files), read by ``gammapy.data.GTI.read`` and passed to the
+DL3 step.
 
 
 .. _process_step:
