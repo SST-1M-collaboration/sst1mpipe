@@ -24,7 +24,7 @@ Usage::
     sst1mpipe-data-quality --input SST1M1_20260120_1179.monitoring.h5 \\
         --output SST1M1_20260120_1179.quality.h5 \\
         --config sst1mpipe/resources/config/sst1mpipe_data_quality_config.yaml \\
-        --plot SST1M1_20260120_1179.quality.png
+        --plot SST1M1_20260120_1179.quality.pdf
 """
 import tables
 from ctapipe.core import ToolConfigurationError
@@ -77,7 +77,7 @@ class DataQualityTool(MetricEvaluator):
 
     plot = Path(
         None, allow_none=True, directory_ok=False,
-        help="Plot of the metrics as a function of time (png, pdf), with the stereo_quality_files",
+        help="PDF file of the plots of the metrics as a function of time, with the stereo_quality_files",
     ).tag(config=True)
 
     stereo_quality_files = List(
@@ -133,8 +133,8 @@ class DataQualityTool(MetricEvaluator):
         self.write_good_time_intervals()
         self.summary = self.quality_summary()
         if self.plot is not None:
-            paths = plot_quality([self.output_path, *self.stereo_quality_files], [m["Metric"] for m in self.metrics], self.plot)
-            self.log.info("Metrics plotted in %s", ", ".join(map(str, paths)))
+            pages = plot_quality([self.output_path, *self.stereo_quality_files], [m["Metric"] for m in self.metrics], self.plot)
+            self.log.info("Metrics plotted in %s (%d pages)", self.plot, pages)
         failed = []
         for (metric, element), (n_passed, n_chunks) in self.summary.items():
             if n_passed < n_chunks:

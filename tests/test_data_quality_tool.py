@@ -1,4 +1,6 @@
 """sst1mpipe-data-quality: metrics of the monitoring files checked with the CTAO qualpipe (optional)"""
+import re
+
 import numpy as np
 import pytest
 import yaml
@@ -113,9 +115,8 @@ def test_plot(observation_monitoring, tmp_path):
     """--plot: metrics as a function of time at the end of the tool, with the stereo quality files"""
     (_, file_a), (_, file_b) = sorted(observation_monitoring.items())
     run_data_quality(file_a, tmp_path / "a.quality.h5")
-    plot = tmp_path / "b.png"
+    plot = tmp_path / "b.pdf"
     run_data_quality(file_b, tmp_path / "b.quality.h5", f"--plot={plot}",
                      f"--DataQualityTool.stereo_quality_files={[str(tmp_path / 'a.quality.h5')]}")
     # 12 metrics: 3 pages of 4 metrics, and the page of the good time intervals
-    for name in ("b_1.png", "b_2.png", "b_3.png", "b_gti.png"):
-        assert (tmp_path / name).stat().st_size > 0
+    assert len(re.findall(rb"/Type /Page\b(?!s)", plot.read_bytes())) == 4

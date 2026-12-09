@@ -8,10 +8,9 @@ output files of sst1mpipe-data-quality (e.g. all the runs of a night):
 - a last page with the good time intervals of each telescope in black, the observation time, the GTI
   time and their ratio
 """
-from pathlib import Path
-
 import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
+from matplotlib.backends.backend_pdf import PdfPages
 import numpy as np
 import tables
 from astropy.time import Time
@@ -74,35 +73,41 @@ def _duration(seconds):
 def _validity_axis(ax, tel_ids):
     ax.set_ylim(-0.5, len(tel_ids) - 0.5)
     ax.margins(y=0)
-    ax.set_yticks(range(len(tel_ids)), [f"tel {tel_id}" for tel_id in tel_ids], fontsize=7)
+    ax.set_yticks(range(len(tel_ids)), [f"tel {tel_id}" for tel_id in tel_ids], fontsize=11)
     ax.tick_params(axis="y", length=0)
 
 
-def _finish(fig, axes, path):
+def _finish(fig, axes, pdf):
     axes[-1].xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m-%d\n%H:%M"))
     axes[-1].set_xlabel("time [UTC]")
     fig.align_ylabels(axes)
-    fig.savefig(path, dpi=110, bbox_inches="tight")
+    axes[-1].tick_params(axis="x", labelsize=11)
+    pdf.savefig(fig, bbox_inches="tight")
     plt.close(fig)
 
 
 def plot_quality(files, metrics, output):
     """
     Plot the metrics (``MetricEvaluator.metrics`` of the YAML config, list of ``Metric`` dicts) of the
-    quality files of sst1mpipe-data-quality as a function of time, in ``<output stem>_<page><suffix>``
-    (at most `MAX_METRICS_PER_PAGE` metrics per page) and ``<output stem>_gti<suffix>``
+    quality files of sst1mpipe-data-quality as a function of time, in the PDF file ``output``: one page
+    per `MAX_METRICS_PER_PAGE` metrics, and a last page with the good time intervals
 
     Returns
     -------
-    list of pathlib.Path
-        the saved figures
+    int
+        number of pages
     """
-    output = Path(output)
     data = _read(files)
     tel_ids = sorted(data)
-    paths = []
+    with PdfPages(output) as pdf:
+        _plot_pages(data, tel_ids, metrics, pdf)
+        _plot_gti(data, tel_ids, pdf)
+    return len(range(0, len(metrics), MAX_METRICS_PER_PAGE)) + 1
+
+
+def _plot_pages(data, tel_ids, metrics, pdf):
     pages = [metrics[i:i + MAX_METRICS_PER_PAGE] for i in range(0, len(metrics), MAX_METRICS_PER_PAGE)]
-    for number, page in enumerate(pages, start=1):
+    for page in pages:
         ratios = [r for _ in page for r in (4, 0.4)]
         fig, axes = plt.subplots(len(ratios), 1, figsize=(12, 0.9 * sum(ratios)), sharex=True,
                                  gridspec_kw=dict(height_ratios=ratios, hspace=0))
@@ -133,21 +138,22 @@ def plot_quality(files, metrics, output):
             for limit in (low, high):
                 if bottom <= limit <= top:
                     ax.axhline(limit, color="green", ls="--", lw=1)
-                    ax.annotate(f"{limit:g}", (0.002, limit), xycoords=("axes fraction", "data"),
-                                color="green", fontsize=7, va="bottom")
-            ax.set_ylabel(ylabel, fontsize=8)
-            ax.tick_params(axis="y", labelsize=7)
+                    # inside the band: below the upper limit, above the lower one
+                    ax.annotate(f"{limit:g}", (0.003, limit), xycoords=("axes fraction", "data"),
+                                color="green", fontsize=11, va="top" if limit == high else "bottom")
+            ax.set_ylabel(ylabel, fontsize=12)
+            ax.tick_params(axis="y", labelsize=11)
             valid_ax.set_yticks([])
-            valid_ax.set_ylabel("valid", fontsize=7, rotation=0, ha="right", va="center")
+            valid_ax.set_ylabel("valid", fontsize=11, rotation=0, ha="right", va="center")
         for tel_id in tel_ids:
             axes[0].plot([], [], color=TEL_COLORS.get(tel_id, "gray"), lw=2, label=f"tel {tel_id}")
         axes[0].plot([], [], "x", color="red", label="failed chunk")
         axes[0].fill_between([], [], color="green", alpha=0.12, label="accepted range")
-        axes[0].legend(fontsize=7, loc="upper right", ncol=len(tel_ids) + 2)
-        path = output.with_name(f"{output.stem}_{number}{output.suffix}")
-        _finish(fig, axes, path)
-        paths.append(path)
+        axes[0].legend(fontsize=11, loc="upper right", ncol=len(tel_ids) + 2)
+        _finish(fig, axes, pdf)
 
+
+def _plot_gti(data, tel_ids, pdf):
     fig, ax = plt.subplots(figsize=(12, 0.9 + 0.5 * len(tel_ids)))
     lines = []
     for row, tel_id in enumerate(tel_ids):
@@ -162,8 +168,5 @@ def plot_quality(files, metrics, output):
         ratio = good / observation if observation > 0 else np.nan
         lines.append(f"tel {tel_id}: GTI {_duration(good)} / observation {_duration(observation)} = {ratio:.0%}")
     _validity_axis(ax, tel_ids)
-    ax.set_title("good time intervals.  " + ".   ".join(lines), fontsize=8, loc="left")
-    path = output.with_name(f"{output.stem}_gti{output.suffix}")
-    _finish(fig, [ax], path)
-    paths.append(path)
-    return paths
+    ax.set_title("good time intervals.  " + ".   ".join(lines), fontsize=12, loc="left")
+    _finish(fig, [ax], pdf)
