@@ -399,8 +399,8 @@ class MonitoringTool(Tool):
 
     def write_pointing_tables(self):
         """
-        Altitude, azimuth and angular distance to the Moon of the pointing of each telescope every
-        pointing_update_interval,
+        Altitude, azimuth and angular distance to the Moon of the pointing of each telescope, and altitude
+        of the Sun, every pointing_update_interval,
         from its first to its last event
         """
         pointing = self.event_source.pointing
@@ -419,6 +419,7 @@ class MonitoringTool(Tool):
             table = QTable(dict(
                 time=times, azimuth=altaz.az.to(u.rad), altitude=altaz.alt.to(u.rad),
                 moon_separation=altaz.separation(moon).to(u.rad),
+                sun_altitude=get_body("sun", times, location).transform_to(altaz).alt.to(u.rad),
             ))
             write_table(table, self.output_path, f"{DL0_TEL_POINTING_GROUP}/tel_{tel_id:03d}")
             self.log.info("Pointing of telescope %d: %d rows", tel_id, len(table))

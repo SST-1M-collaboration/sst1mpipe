@@ -27,7 +27,7 @@ PLOT_STYLE = {
     "pedestal_image_std_median": ("pedestal std [p.e.]", 1, (0, 5), False),
     "voltage_drop_factor_mean": ("voltage drop factor", 1, (1, 2), False),
     "nsb_rate_median": ("NSB rate [MHz]", 1, (0, 1000), False),
-    "live_fraction_min": ("live fraction", 1, (1e-2, 1), True),
+    "live_fraction_min": ("live fraction", 1, (1e-1, 1), True),
     "pedestal_rate_mean": ("pedestal rate [Hz]", 1, (80, 120), False),
     "cosmic_rate_mean": ("cosmic rate [Hz]", 1, (10, 1e5), True),
     "max_patch_rate_max": ("max patch rate [Hz]", 1, (50, 200), False),
@@ -36,6 +36,7 @@ PLOT_STYLE = {
     "outlier_pixels_percentage": ("outlier pixels [%]", 1, (0, 15), False),
     "pointing_altitude_min": ("pointing alt. [deg]", 1, (0, 90), False),
     "moon_separation_min": ("Moon separation [deg]", 1, (10, 180), False),
+    "sun_altitude_max": ("Sun altitude [deg]", 1, (-90, 0), False),
 }
 
 
@@ -78,6 +79,8 @@ def _validity_axis(ax, tel_ids):
 
 
 def _finish(fig, axes, pdf):
+    # few ticks: the date and time labels are wide
+    axes[-1].xaxis.set_major_locator(mdates.AutoDateLocator(maxticks=7))
     axes[-1].xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m-%d\n%H:%M"))
     axes[-1].set_xlabel("time [UTC]", fontsize=14)
     fig.align_ylabels(axes)

@@ -302,3 +302,24 @@ MetricEvaluator:
                 - [type, "*", 20.0]
               max_value:
                 - [type, "*", 180.0]
+
+    # Altitude of the Sun, < -18 deg (astronomical night)
+    - Metric:
+        name: "sun_altitude_max"
+        input_source: "pointing"
+        table_column: "sun_altitude"
+        array_element: SST
+        telescope_specific: true
+        descriptor: CameraStatisticsAggregator
+        descriptor_column: "max"
+        CameraStatisticsAggregator:
+          chunking_type: "SizeChunking"
+          SizeChunking:
+            chunk_size: 1000
+            allow_undersized_tables: true
+        criteria:
+          - TelescopeRangeCriterion:
+              min_value:
+                - [type, "*", -90.0]
+              max_value:
+                - [type, "*", -18.0]

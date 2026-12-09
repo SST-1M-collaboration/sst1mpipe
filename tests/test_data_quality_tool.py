@@ -13,7 +13,7 @@ from sst1mpipe.quality import CameraStatisticsAggregator, good_time_intervals, i
 from sst1mpipe.scripts.sst1mpipe_data_quality_tool import DEFAULT_CONFIG_FILE, DataQualityTool  # noqa: E402
 
 TEL_ID = 21
-METRICS = ("pedestal_image_std_median", "voltage_drop_factor_mean", "nsb_rate_median", "live_fraction_min", "cosmic_rate_mean", "pedestal_rate_mean", "pedestal_survival_fraction_max", "raised_threshold_fraction_max", "outlier_pixels_percentage", "pointing_altitude_min", "moon_separation_min", "max_patch_rate_max")
+METRICS = ("pedestal_image_std_median", "voltage_drop_factor_mean", "nsb_rate_median", "live_fraction_min", "cosmic_rate_mean", "pedestal_rate_mean", "pedestal_survival_fraction_max", "raised_threshold_fraction_max", "outlier_pixels_percentage", "pointing_altitude_min", "moon_separation_min", "max_patch_rate_max", "sun_altitude_max")
 
 
 def run_data_quality(monitoring_file, output, *args, config=DEFAULT_CONFIG_FILE):
@@ -118,5 +118,5 @@ def test_plot(observation_monitoring, tmp_path):
     plot = tmp_path / "b.pdf"
     run_data_quality(file_b, tmp_path / "b.quality.h5", f"--plot={plot}",
                      f"--DataQualityTool.stereo_quality_files={[str(tmp_path / 'a.quality.h5')]}")
-    # 12 metrics: 3 pages of 4 metrics, and the page of the good time intervals
-    assert len(re.findall(rb"/Type /Page\b(?!s)", plot.read_bytes())) == 4
+    # 13 metrics: 4 pages of at most 4 metrics, and the page of the good time intervals
+    assert len(re.findall(rb"/Type /Page\b(?!s)", plot.read_bytes())) == 5

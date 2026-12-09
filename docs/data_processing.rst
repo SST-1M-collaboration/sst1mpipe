@@ -162,7 +162,7 @@ Each metric of the YAML configuration computes a statistic per chunk of a monito
 median noise of the pixels with the ``CameraStatisticsAggregator`` of ``sst1mpipe.quality``) and checks it
 against thresholds per telescope (``TelescopeRangeCriterion``, ``TelescopeThresholdCriterion``). The default
 configuration checks the noise of the pedestal images, the voltage drop correction factor, the NSB rate (0 to 600 MHz), the percentage
-of outlier pixels and the altitude of the pointing (zenith up to 50 deg) and its distance to the Moon (more than 20 deg). The results (pass/fail per chunk) are written in
+of outlier pixels and the altitude of the pointing (zenith up to 50 deg) its distance to the Moon (more than 20 deg) and the altitude of the Sun (below -18 deg). The results (pass/fail per chunk) are written in
 ``/dl1/monitoring/telescope/quality/<metric>/tel_XXX`` of the output file and summarized in the log; with
 ``--fail-on-bad-quality`` the tool fails if a metric does not pass. It also checks the event rates written by
 ``sst1mpipe-monitoring`` in ``/r0/monitoring/telescope/event_rate/tel_XXX``: the live fraction (recorded events /
