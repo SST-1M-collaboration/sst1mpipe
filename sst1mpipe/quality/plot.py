@@ -14,7 +14,10 @@ from matplotlib.backends.backend_pdf import PdfPages
 import numpy as np
 import tables
 from astropy.time import Time
+from astropy.table import QTable
 from ctapipe.io import read_table
+
+from .gti import intersect_time_intervals
 
 __all__ = ["accepted_range", "plot_quality"]
 
@@ -155,24 +158,47 @@ def _plot_pages(data, tel_ids, metrics, pdf):
         _finish(fig, axes, pdf)
 
 
+def _intervals(start, stop):
+    return QTable(dict(start=Time(start), stop=Time(stop)))
+
+
+def _total(intervals):
+    return float(np.sum((intervals["stop"] - intervals["start"]).to_value("s"))) if len(intervals) else 0.0
+
+
 def _plot_gti(data, tel_ids, pdf):
-    fig, ax = plt.subplots(figsize=(12, 1.5 + 0.6 * len(tel_ids)))
-    lines = []
-    for row, tel_id in enumerate(tel_ids):
-        observation = good = 0.0
+    """GTI of each telescope in its color and the stereo GTI (intersection) in black, with the GTI and observation times"""
+    rows = {}
+    for tel_id in tel_ids:
+        gtis, observations = [], []
         for gti, results in data[tel_id]:
             chunks = [result for result in results.values() if len(result) > 0]
-            first = min(Time(result["time_start"]).min() for result in chunks)
-            last = max(Time(result["time_end"]).max() for result in chunks)
-            observation += (last - first).to_value("s")
-            good += np.sum((Time(gti["stop"]) - Time(gti["start"])).to_value("s")) if len(gti) else 0.0
-            # boxes filling the row of the telescope, up to the axis and to the row of the other telescope
-            for start, stop in zip(_datetimes(gti["start"]), _datetimes(gti["stop"]), strict=True):
-                ax.fill_between([start, stop], row - 0.5, row + 0.5, color=TEL_COLORS.get(tel_id, "gray"), lw=0)
-        ratio = good / observation if observation > 0 else np.nan
-        lines.append(f"tel {tel_id}: GTI {_duration(good)} / observation {_duration(observation)} = {ratio:.0%}")
-    _validity_axis(ax, tel_ids)
-    for row in range(1, len(tel_ids)):
+            observations.append((min(Time(r["time_start"]).min() for r in chunks), max(Time(r["time_end"]).max() for r in chunks)))
+            gtis.extend(zip(Time(gti["start"]), Time(gti["stop"]), strict=True))
+        rows[f"tel {tel_id}"] = (
+            _intervals(*zip(*gtis, strict=True)) if gtis else _intervals([], []),
+            _intervals(*zip(*observations, strict=True)),
+            TEL_COLORS.get(tel_id, "gray"),
+        )
+    if len(tel_ids) > 1:
+        rows["stereo"] = (
+            intersect_time_intervals(*(gti for gti, _, _ in rows.values())),
+            intersect_time_intervals(*(observation for _, observation, _ in rows.values())),
+            "black",
+        )
+    fig, ax = plt.subplots(figsize=(12, 1.8 + 0.6 * len(rows)))
+    lines = []
+    for row, (name, (gti, observation, color)) in enumerate(rows.items()):
+        # boxes filling the row, up to the axis and to the next rows
+        for start, stop in zip(_datetimes(gti["start"]), _datetimes(gti["stop"]), strict=True):
+            ax.fill_between([start, stop], row - 0.5, row + 0.5, color=color, lw=0)
+        good, total = _total(gti), _total(observation)
+        ratio = good / total if total > 0 else np.nan
+        lines.append(f"{name}: GTI {_duration(good)} / observation {_duration(total)} = {ratio:.0%}" if total > 0 else f"{name}: no common observation")
+    ax.set_ylim(-0.5, len(rows) - 0.5)
+    ax.set_yticks(range(len(rows)), list(rows), fontsize=14)
+    ax.tick_params(axis="y", length=0)
+    for row in range(1, len(rows)):
         ax.axhline(row - 0.5, color="black", lw=0.8)
     ax.set_title("good time intervals\n" + "\n".join(lines), fontsize=14, loc="left")
     _finish(fig, [ax], pdf)
