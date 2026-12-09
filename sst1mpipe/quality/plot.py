@@ -122,6 +122,7 @@ def _plot_pages(data, tel_ids, metrics, pdf):
             ylabel, factor, ylim, log = PLOT_STYLE.get(name, (name, 1, None, False))
             if log:
                 ax.set_yscale("log")
+                ax.yaxis.set_minor_formatter(plt.NullFormatter())  # labels of the minor ticks overlap on short ranges
             low, high = (factor * limit for limit in accepted_range(metric))
             for tel_id in tel_ids:
                 color = TEL_COLORS.get(tel_id, "gray")
@@ -190,7 +191,7 @@ def _plot_gti(data, tel_ids, pdf):
             intersect_time_intervals(*(observation for _, observation, _ in rows.values())),
             "black",
         )
-    fig, ax = plt.subplots(figsize=(12, 1.8 + 0.6 * len(rows)))
+    fig, ax = plt.subplots(figsize=(12, 3 + 1.0 * len(rows)))
     lines = []
     for row, (name, (gti, observation, color)) in enumerate(rows.items()):
         # boxes filling the row, up to the axis and to the next rows
