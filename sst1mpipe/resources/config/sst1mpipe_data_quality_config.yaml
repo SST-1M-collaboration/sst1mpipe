@@ -1,0 +1,349 @@
+# Data quality of the SST-1M monitoring files (sst1mpipe-monitoring), checked with the CTAO qualpipe:
+#
+#   sst1mpipe-data-quality --input run.monitoring.h5 --output run.quality.h5 \
+#       --config sst1mpipe/resources/config/sst1mpipe_data_quality_config.yaml
+#
+# Each metric reads a monitoring table of each telescope (input_source, input_source_subtype),
+# computes a statistic per chunk of rows (descriptor) and checks it against the criteria
+# (TelescopeRangeCriterion: min_value / max_value, TelescopeThresholdCriterion: threshold / above),
+# given per telescope as ctapipe telescope parameters, e.g. [id, 21, 1.0] or [type, "*", 1.0],
+# in the unit of the input column (angles in deg).
+# The results (one row per chunk, pass/fail of each criterion) are written in
+# /dl1/monitoring/telescope/quality/<metric name>/tel_XXX of the output file.
+#
+# The thresholds below are starting values, to be tuned on the runs of good quality.
+
+MetricEvaluator:
+  data_category: DL1_MONITORING
+  metrics:
+    # -------------------------------------------------------------------------
+    # Noise of the pixels: median over the camera of the std of the calibrated
+    # images of the pedestal events (p.e.), a proxy of the NSB level
+    # -------------------------------------------------------------------------
+    - Metric:
+        name: "pedestal_image_std_median"
+        input_source: "camera/pixel_statistics"
+        input_source_subtype: "sky_pedestal_image"
+        table_column: "std"
+        array_element: SST
+        telescope_specific: true
+        descriptor: CameraStatisticsAggregator
+        descriptor_column: "median"
+        CameraStatisticsAggregator:
+          chunking_type: "SizeChunking"
+          SizeChunking:
+            chunk_size: 10
+            allow_undersized_tables: true
+        criteria:
+          - TelescopeRangeCriterion:
+              min_value:
+                - [type, "*", 0.5]
+              max_value:
+                - [type, "*", 3.0]
+
+    # -------------------------------------------------------------------------
+    # Voltage drop correction: mean over the camera of the factor of the camera
+    # calibration coefficients (1 / charge drop due to the NSB)
+    # -------------------------------------------------------------------------
+    - Metric:
+        name: "voltage_drop_factor_mean"
+        input_source: "camera/coefficients"
+        table_column: "factor"
+        array_element: SST
+        telescope_specific: true
+        descriptor: CameraStatisticsAggregator
+        descriptor_column: "mean"
+        CameraStatisticsAggregator:
+          chunking_type: "SizeChunking"
+          SizeChunking:
+            chunk_size: 100
+            allow_undersized_tables: true
+        criteria:
+          - TelescopeRangeCriterion:
+              min_value:
+                - [type, "*", 1.0]
+              max_value:
+                - [type, "*", 1.3]
+
+    # -------------------------------------------------------------------------
+    # NSB rate (MHz): median over the camera of the NSB rate of the pixels, next to the
+    # std of the ADC samples of the pedestal events (voltage drop model)
+    # -------------------------------------------------------------------------
+    - Metric:
+        name: "nsb_rate_median"
+        input_source: "/r0/monitoring/telescope/calibration/camera/pixel_statistics/sky_pedestal_waveform"
+        table_column: "nsb_rate"
+        array_element: SST
+        telescope_specific: true
+        descriptor: CameraStatisticsAggregator
+        descriptor_column: "median"
+        CameraStatisticsAggregator:
+          chunking_type: "SizeChunking"
+          SizeChunking:
+            chunk_size: 100
+            allow_undersized_tables: true
+        criteria:
+          - TelescopeRangeCriterion:
+              min_value:
+                - [type, "*", 0.0]
+              max_value:
+                - [type, "*", 600.0]
+
+    # -------------------------------------------------------------------------
+    # Dead time: live fraction of the chunks of the event rates (recorded events /
+    # camera event numbers)
+    # -------------------------------------------------------------------------
+    - Metric:
+        name: "live_fraction_min"
+        input_source: "/r0/monitoring/telescope/event_rate"
+        table_column: "live_fraction"
+        array_element: SST
+        telescope_specific: true
+        descriptor: CameraStatisticsAggregator
+        descriptor_column: "min"
+        CameraStatisticsAggregator:
+          chunking_type: "SizeChunking"
+          SizeChunking:
+            chunk_size: 6
+            allow_undersized_tables: true
+        criteria:
+          - TelescopeThresholdCriterion:
+              threshold:
+                - [type, "*", 0.95]
+              above: true
+
+    # -------------------------------------------------------------------------
+    # Rate of the pedestal trigger (Hz): 100 Hz +- 5 Hz. A chunk without pedestal
+    # events has no statistics of the pixels (noise, NSB, coefficients)
+    # -------------------------------------------------------------------------
+    - Metric:
+        name: "pedestal_rate_mean"
+        input_source: "/r0/monitoring/telescope/event_rate"
+        table_column: "pedestal_rate"
+        array_element: SST
+        telescope_specific: true
+        descriptor: CameraStatisticsAggregator
+        descriptor_column: "mean"
+        CameraStatisticsAggregator:
+          chunking_type: "SizeChunking"
+          SizeChunking:
+            chunk_size: 1
+            allow_undersized_tables: true
+        criteria:
+          - TelescopeRangeCriterion:
+              min_value:
+                - [type, "*", 95.0]
+              max_value:
+                - [type, "*", 105.0]
+
+    # -------------------------------------------------------------------------
+    # Rate of the cosmic events per live time (Hz), compared with the trigger rate of
+    # TODO: provisional range from the night of 2025-01-20 (stable files 570 to 1500 Hz, test files 170 Hz,
+    # NSB triggers included), to be compared with the simulated proton trigger rate
+    # the simulated proton trigger rate of each telescope
+    # -------------------------------------------------------------------------
+    - Metric:
+        name: "cosmic_rate_mean"
+        input_source: "/r0/monitoring/telescope/event_rate"
+        table_column: "cosmic_rate"
+        array_element: SST
+        telescope_specific: true
+        descriptor: CameraStatisticsAggregator
+        descriptor_column: "mean"
+        CameraStatisticsAggregator:
+          chunking_type: "SizeChunking"
+          SizeChunking:
+            chunk_size: 6
+            allow_undersized_tables: true
+        criteria:
+          - TelescopeRangeCriterion:
+              min_value:
+                - [type, "*", 100.0]
+              max_value:
+                - [type, "*", 2000.0]
+
+    # -------------------------------------------------------------------------
+    # Rate of the noisiest trigger patch (Hz): events triggered by the patch per second
+    # of live time, e.g. a patch with a too low threshold triggering on the NSB.
+    # TODO: provisional limit, to be set from the patch rates of good nights
+    # -------------------------------------------------------------------------
+    - Metric:
+        name: "max_patch_rate_max"
+        input_source: "/r0/monitoring/telescope/event_rate"
+        table_column: "max_patch_rate"
+        array_element: SST
+        telescope_specific: true
+        descriptor: CameraStatisticsAggregator
+        descriptor_column: "max"
+        CameraStatisticsAggregator:
+          chunking_type: "SizeChunking"
+          SizeChunking:
+            chunk_size: 6
+            allow_undersized_tables: true
+        criteria:
+          - TelescopeRangeCriterion:
+              min_value:
+                - [type, "*", 0.0]
+              max_value:
+                - [type, "*", 200.0]
+
+    # -------------------------------------------------------------------------
+    # Number of sky pedestal events of the run: at least 100 (one chunk of the
+    # pedestal statistics). A single chunk for the whole run.
+    # -------------------------------------------------------------------------
+    - Metric:
+        name: "n_sky_pedestals"
+        input_source: "/dl1/monitoring/telescope/pedestal_cleaning"
+        table_column: "n_pedestals"
+        array_element: SST
+        telescope_specific: true
+        descriptor: CameraStatisticsAggregator
+        descriptor_column: "sum"
+        CameraStatisticsAggregator:
+          chunking_type: "SizeChunking"
+          SizeChunking:
+            chunk_size: 1000000
+            allow_undersized_tables: true
+        criteria:
+          - TelescopeThresholdCriterion:
+              # qualpipe: strictly above, i.e. at least 100 events
+              threshold:
+                - [type, "*", 99.5]
+              above: true
+
+    # -------------------------------------------------------------------------
+    # Cleaning of the pedestal events (as in sst1mpipe-process): fraction of the
+    # pedestal events with pixels surviving the cleaning
+    # -------------------------------------------------------------------------
+    - Metric:
+        name: "pedestal_survival_fraction_max"
+        input_source: "/dl1/monitoring/telescope/pedestal_cleaning"
+        table_column: "pedestal_survival_fraction"
+        array_element: SST
+        telescope_specific: true
+        descriptor: CameraStatisticsAggregator
+        descriptor_column: "max"
+        CameraStatisticsAggregator:
+          chunking_type: "SizeChunking"
+          SizeChunking:
+            chunk_size: 1
+            allow_undersized_tables: true
+        criteria:
+          - TelescopeRangeCriterion:
+              min_value:
+                - [type, "*", 0.0]
+              max_value:
+                - [type, "*", 0.05]
+
+    # -------------------------------------------------------------------------
+    # Mean fraction of the pixels whose picture threshold is raised by the
+    # NSBImageCleaner
+    # TODO: provisional range
+    # -------------------------------------------------------------------------
+    - Metric:
+        name: "raised_threshold_fraction_max"
+        input_source: "/dl1/monitoring/telescope/pedestal_cleaning"
+        table_column: "raised_threshold_fraction"
+        array_element: SST
+        telescope_specific: true
+        descriptor: CameraStatisticsAggregator
+        descriptor_column: "max"
+        CameraStatisticsAggregator:
+          chunking_type: "SizeChunking"
+          SizeChunking:
+            chunk_size: 1
+            allow_undersized_tables: true
+        criteria:
+          - TelescopeRangeCriterion:
+              min_value:
+                - [type, "*", 0.0]
+              max_value:
+                - [type, "*", 0.05]
+
+    # -------------------------------------------------------------------------
+    # Dead pixels: percentage of outlier pixels of the camera calibration coefficients
+    # -------------------------------------------------------------------------
+    - Metric:
+        name: "outlier_pixels_percentage"
+        input_source: "camera/coefficients"
+        table_column: "outlier_mask"
+        array_element: SST
+        telescope_specific: true
+        descriptor: PercentageDescriptor
+        descriptor_column: "percentage"
+        PercentageDescriptor:
+          chunking_type: "SizeChunking"
+          SizeChunking:
+            chunk_size: 100
+            allow_undersized_tables: true
+        criteria:
+          - TelescopeThresholdCriterion:
+              threshold:
+                - [type, "*", 8.0]
+              above: false
+
+    # -------------------------------------------------------------------------
+    # Pointing: lowest altitude of the telescope, 40 to 90 deg (zenith 0 to 50 deg).
+    # The angles are converted to deg by sst1mpipe-data-quality
+    # -------------------------------------------------------------------------
+    - Metric:
+        name: "pointing_altitude_min"
+        input_source: "pointing"
+        table_column: "altitude"
+        array_element: SST
+        telescope_specific: true
+        descriptor: CameraStatisticsAggregator
+        descriptor_column: "min"
+        CameraStatisticsAggregator:
+          chunking_type: "SizeChunking"
+          SizeChunking:
+            chunk_size: 1000
+            allow_undersized_tables: true
+        criteria:
+          - TelescopeRangeCriterion:
+              min_value:
+                - [type, "*", 40.0]
+              max_value:
+                - [type, "*", 90.0]
+
+    # Angular distance between the pointing and the Moon, > 20 deg
+    - Metric:
+        name: "moon_separation_min"
+        input_source: "pointing"
+        table_column: "moon_separation"
+        array_element: SST
+        telescope_specific: true
+        descriptor: CameraStatisticsAggregator
+        descriptor_column: "min"
+        CameraStatisticsAggregator:
+          chunking_type: "SizeChunking"
+          SizeChunking:
+            chunk_size: 1000
+            allow_undersized_tables: true
+        criteria:
+          - TelescopeRangeCriterion:
+              min_value:
+                - [type, "*", 20.0]
+              max_value:
+                - [type, "*", 180.0]
+
+    # Altitude of the Sun, < -18 deg (astronomical night)
+    - Metric:
+        name: "sun_altitude_max"
+        input_source: "pointing"
+        table_column: "sun_altitude"
+        array_element: SST
+        telescope_specific: true
+        descriptor: CameraStatisticsAggregator
+        descriptor_column: "max"
+        CameraStatisticsAggregator:
+          chunking_type: "SizeChunking"
+          SizeChunking:
+            chunk_size: 1000
+            allow_undersized_tables: true
+        criteria:
+          - TelescopeRangeCriterion:
+              min_value:
+                - [type, "*", -90.0]
+              max_value:
+                - [type, "*", -18.0]

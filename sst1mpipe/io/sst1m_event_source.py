@@ -390,6 +390,27 @@ TRIGGER_ALGORITHM_OUTPUTS = {
 PIXELS_IN_PATCH = DigiCam.patch_matrix.indices.reshape(DigiCam.patch_matrix.shape[0], -1)
 
 
+def triggered_patches(r0):
+    """
+    Trigger clusters (patch_sw_id of their central patch) active at least once in the trigger
+    output of the algorithms which triggered the camera event (see `trigger_pixels`).
+
+    Returns
+    -------
+    numpy.ndarray or None
+        (n_patches,) bool, all False if no algorithm triggered; None if the output of an algorithm
+        which triggered is not in the data
+    """
+    patches = np.zeros(len(PIXELS_IN_PATCH), dtype=bool)
+    for algorithm, name in TRIGGER_ALGORITHM_OUTPUTS.items():
+        if algorithm in r0.event_type:
+            trigger_output = getattr(r0, name)
+            if trigger_output is None:
+                return None
+            patches |= np.any(trigger_output, axis=-1)
+    return patches
+
+
 def trigger_pixels(r0):
     """
     Pixels which triggered the camera event: the 3 pixels of the central patch of each cluster
@@ -406,14 +427,8 @@ def trigger_pixels(r0):
         indices of the pixels, empty if no algorithm triggered (e.g. pedestal events); None if the
         output of an algorithm which triggered is not in the data
     """
-    triggered_patches = np.zeros(len(PIXELS_IN_PATCH), dtype=bool)
-    for algorithm, name in TRIGGER_ALGORITHM_OUTPUTS.items():
-        if algorithm in r0.event_type:
-            trigger_output = getattr(r0, name)
-            if trigger_output is None:
-                return None
-            triggered_patches |= np.any(trigger_output, axis=-1)
-    return PIXELS_IN_PATCH[triggered_patches].ravel()
+    patches = triggered_patches(r0)
+    return None if patches is None else PIXELS_IN_PATCH[patches].ravel()
 
 
 def fill_r0_event(array_event, camera_event, order=None, pedestal_type=EventType.SKY_PEDESTAL):

@@ -114,8 +114,8 @@ def test_simulation_parameters(simulation_dl1):
 
 
 def test_mean_charge_of_the_last_pedestal_events(tmp_path):
-    """meanQ: mean charge of the last chunk of pedestal images ended before the event (rolling chunks)"""
-    # rolling chunks of 4 pedestal events every 2 pedestal events, a pedestal event every second
+    """meanQ: mean charge of the pedestal images interpolated between the centres of the chunks"""
+    # chunks of 3 s every 2 s: centres at 1.5, 3.5, 5.5 and 7.5 s
     start = Time("2026-01-20T22:00:00")
     time_start = start + np.array([0, 2, 4, 6]) * u.s
     mean = np.arange(1, 5, dtype=np.float32)[:, np.newaxis, np.newaxis] * np.ones((1, 1, 1296), dtype=np.float32)
@@ -125,5 +125,5 @@ def test_mean_charge_of_the_last_pedestal_events(tmp_path):
 
     # times in UTC, the chunks in TAI in the file
     times = start + np.array([1, 3, 4.5, 5, 7, 9, 30]) * u.s
-    # the first chunk before its end, then the last chunk ended before the time
-    np.testing.assert_allclose(pedestal_mean_charge(path, TEL, times), [1, 1, 1, 2, 3, 4, 4])
+    # the first chunk before its centre, linear between the centres, the last chunk after its centre
+    np.testing.assert_allclose(pedestal_mean_charge(path, TEL, times), [1, 1.75, 2.5, 2.75, 3.75, 4, 4])

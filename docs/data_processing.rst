@@ -79,8 +79,8 @@ when this is above ``picture_threshold_pe``.
    :end-before: "DataWriter"
    :dedent: 4
 
-**Rolling chunks of the monitoring** (``sst1mpipe_monitoring_config.json``): statistics of the last 100
-pedestal events, updated at each pedestal event (see :ref:`sst1mpipe_monitoring`).
+**Chunks of the monitoring** (``sst1mpipe_monitoring_config.json``): statistics of successive chunks of
+100 pedestal events, interpolated at the time of the events (see :ref:`sst1mpipe_monitoring`).
 
 .. literalinclude:: ../sst1mpipe/resources/config/sst1mpipe_monitoring_config.json
    :language: json
@@ -140,9 +140,50 @@ The raw data file is read twice (the images of the pedestal events are calibrate
 ``sst1mpipe-process``, with the camera calibration coefficients of the first pass), and the monitoring file
 contains the pointing of the telescope, the statistics of the ADC samples of the pedestal events (baseline
 and noise), the camera calibration coefficients computed from them (voltage drop correction and dead
-pixels) and the statistics of their images (NSB noise, for the ``NSBImageCleaner``), in rolling chunks of
-the last pedestal events. What the tool does, its settings and the content of the monitoring file are described
+pixels) and the statistics of their images (NSB noise, for the ``NSBImageCleaner``), in successive chunks
+of 100 pedestal events. What the tool does, its settings and the content of the monitoring file are described
 in :ref:`sst1mpipe_monitoring`.
+
+Data quality of the run (optional): ``sst1mpipe-data-quality``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The monitoring file can be checked with the CTAO `qualpipe
+<https://gitlab.cta-observatory.org/cta-computing/dpps/qualpipe/qualpipe>`_ (``pip install sst1mpipe[quality]``):
+
+.. code-block:: bash
+
+    sst1mpipe-data-quality \
+        --input SST1M1_20260120_1179.monitoring.h5 \
+        --output SST1M1_20260120_1179.quality.h5 \
+        --config sst1mpipe/resources/config/sst1mpipe_data_quality_config.yaml \
+        --fail-on-bad-quality
+
+Each metric of the YAML configuration computes a statistic per chunk of a monitoring table (e.g. the
+median noise of the pixels with the ``CameraStatisticsAggregator`` of ``sst1mpipe.quality``) and checks it
+against thresholds per telescope (``TelescopeRangeCriterion``, ``TelescopeThresholdCriterion``). The default
+configuration checks the noise of the pedestal images, the voltage drop correction factor, the NSB rate (0 to 600 MHz), the percentage
+of outlier pixels and the altitude of the pointing (zenith up to 50 deg) its distance to the Moon (more than 20 deg) and the altitude of the Sun (below -18 deg). The results (pass/fail per chunk) are written in
+``/dl1/monitoring/telescope/quality/<metric>/tel_XXX`` of the output file and summarized in the log; with
+``--fail-on-bad-quality`` the tool fails if a metric does not pass. It also checks the event rates written by
+``sst1mpipe-monitoring`` in ``/r0/monitoring/telescope/event_rate/tel_XXX``: the live fraction (recorded events /
+camera event numbers, i.e. the dead time) and the rate of the cosmic events per live time, to compare with the
+trigger rate of the simulated protons (the default range is a placeholder).
+
+The cleaning of the pedestal events is done by ``sst1mpipe-monitoring`` as in ``sst1mpipe-process`` (same
+``ImageProcessor`` configuration): fraction of the pedestal events surviving the cleaning and of the pixels with a
+raised picture threshold, per chunk of pedestal events in ``/dl1/monitoring/telescope/pedestal_cleaning/tel_XXX``.
+The data quality pipeline is therefore ``sst1mpipe-monitoring`` then ``sst1mpipe-data-quality``, independent of
+``sst1mpipe-process``.
+
+The good time intervals (GTI) of each telescope are the time covered by passing chunks of every metric (passing chunks
+separated by less than ``gti_tolerance``, 10 s, merged), without the chunks failing a metric: the time without chunks
+(e.g. without pedestal events, also checked by the rate of the pedestal trigger, 100 +- 5 Hz) is not good. They are written with the mean live fraction of each interval in
+``/dl1/monitoring/telescope/quality/gti/tel_XXX``. One monitoring file of one telescope is checked per run of the
+tool. With ``--gti-file <file>.fits``, the GTI is also written in a FITS file, ``GTI`` HDU of the
+`gamma-astro-data-formats <https://gamma-astro-data-formats.readthedocs.io/en/v0.1/events/gti.html>`_ (``START``,
+``STOP`` in s since ``MJDREF`` 51910 TT, as the DL3 files), read by ``gammapy.data.GTI.read``, with
+the telescope id in ``TELLIST``. The DL3 step takes the GTI files of the runs of an observation: union of the files of
+each telescope, then, for stereo, intersection of the telescopes (``sst1mpipe.quality.intersect_time_intervals``).
 
 
 .. _process_step:
@@ -171,10 +212,9 @@ monitoring containers of each event with the monitoring data at its time, before
 * the statistics of the images of the pedestal events (``pixel_statistics.pedestal_image``), used by the
   ``NSBImageCleaner``
 
-The statistics of an event are those of the last chunk of pedestal events ended before it: with the
-rolling chunks of ``sst1mpipe-monitoring``, the statistics of the last 100 (ADC samples) and 1000
-(images) pedestal events before the event, updated at each pedestal event. The events before
-the end of the first chunk use the first chunk. The events out of the time range of the chunks, by more
+The statistics of an event are interpolated linearly between the centres of the chunks of pedestal
+events before and after it (successive chunks of 100 pedestal events of ``sst1mpipe-monitoring``), the
+nearest chunk before the first centre and after the last one. The events out of the time range of the chunks, by more
 than ``--SST1MMonitoringSource.timestamp_tolerance`` (1 s), or out of the pointing table, have no
 monitoring data and cannot be calibrated: they are skipped, and
 their number is given in the log. The pedestal events are calibrated and cleaned but not written:

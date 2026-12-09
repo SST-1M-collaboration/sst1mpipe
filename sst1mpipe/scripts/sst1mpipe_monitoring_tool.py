@@ -16,16 +16,24 @@ Content of the monitoring file:
   the file, or SST1MEventSource.pointing_ra/pointing_dec) every pointing_update_interval
   from the first to the last event of the telescope, in the table
   dl0/monitoring/telescope/pointing/tel_XXX (read by the ctapipe PointingInterpolator)
-- statistics of the ADC samples of the pedestal events (WaveformStatisticsCalculator), in rolling
-  chunks of pedestal events (a chunk of the last chunk_size pedestal events every chunk_shift):
-  mean and median of the baseline, std (noise) of the samples, in the table
+- statistics of the ADC samples of the pedestal events (WaveformStatisticsCalculator), in successive
+  chunks of chunk_size pedestal events (default 100), interpolated at the time of the events by sst1mpipe-process:
+  mean and median of the baseline, std (noise) of the samples and NSB rate (MHz, voltage drop
+  model, from the std), in the table
   r0/monitoring/telescope/calibration/camera/pixel_statistics/<event type>_waveform/tel_XXX
+- rates of the events in chunks of event_rate_chunk_duration (compute_event_rates): live fraction
+  from the camera event numbers, rate of the cosmic events per live time and of each trigger patch, in the table
+  r0/monitoring/telescope/event_rate/tel_XXX
+- cleaning of the pedestal images as in sst1mpipe-process (ImageProcessor cleaner, with the std of
+  the pedestal images), in chunks of pedestal_cleaning_chunk_size pedestal events: fraction of the
+  pedestal events surviving the cleaning and of the pixels with a raised picture threshold
+  (NSBImageCleaner), in the table dl1/monitoring/telescope/pedestal_cleaning/tel_XXX
 - camera calibration coefficients (CameraCoefficientsCalculator), one row per chunk of the
   statistics of the ADC samples of the pedestal events of the run: factor (1 / charge drop due to
   the voltage drop) and outlier_mask (dead pixels), in the ctapipe table
   dl1/monitoring/telescope/calibration/camera/coefficients/tel_XXX
 - statistics of the images of the pedestal events (ImageStatisticsCalculator), calibrated as by
-  sst1mpipe-process, in rolling chunks of pedestal events, in the ctapipe pixel statistics table
+  sst1mpipe-process, in successive chunks of pedestal events, in the ctapipe pixel statistics table
   dl1/monitoring/telescope/calibration/camera/pixel_statistics/<event type>_image/tel_XXX
 
 The event type of the pedestal events is sky_pedestal, dark_pedestal (dark runs) or
@@ -37,12 +45,15 @@ from collections import defaultdict
 
 import astropy.units as u
 import numpy as np
-from astropy.coordinates import AltAz
+from astropy.coordinates import AltAz, get_body
 from astropy.table import QTable, Table
 from astropy.time import Time
 from ctapipe.calib import CameraCalibrator
+from ctapipe.containers import CameraMonitoringContainer
+from ctapipe.image import ImageProcessor
+from ctapipe.image.cleaning import NSBImageCleaner
 from ctapipe.core import Provenance, Tool, ToolConfigurationError
-from ctapipe.core.traits import Bool, Float, Path, classes_with_traits, flag
+from ctapipe.core.traits import Bool, Float, Int, Path, classes_with_traits, flag
 from ctapipe.io import EventSource, HDF5TableWriter, metadata, write_table
 import ctao_datamodel.models.dataproducts as dp
 from ctapipe.io.datawriter import DATA_MODEL_VERSION
@@ -52,15 +63,19 @@ from ctapipe.monitoring.outlier import OutlierDetector
 from tqdm import tqdm
 
 from sst1mpipe.calib import ImageSaturationCorrector, R0R1Calibrator
-from sst1mpipe.io import R0_PIXEL_STATISTICS_GROUP
+from sst1mpipe.io import DL1_PEDESTAL_CLEANING_GROUP, R0_EVENT_RATE_GROUP, R0_PIXEL_STATISTICS_GROUP
 from sst1mpipe.io.containers import PEDESTAL_EVENT_TYPES
-from sst1mpipe.io.monitoring_source import LastChunkCoefficients
-from sst1mpipe.io.sst1m_event_source import SST1MEventSource
+from sst1mpipe.io.monitoring_source import CentredChunkCoefficients
+from sst1mpipe.io.sst1m_event_source import SST1MEventSource, triggered_patches
 from sst1mpipe.monitoring import (
     CameraCoefficientsCalculator,
     ImageStatisticsCalculator,
     WaveformStatisticsCalculator,
     check_chunk_shift,
+    chunk_interpolation,
+    interpolate_chunks,
+    compute_event_rates,
+    compute_pedestal_statistics,
     compute_pixel_statistics,
 )
 from sst1mpipe.utils.nsb_tools import SiPMVoltageDropModel
@@ -89,6 +104,18 @@ class MonitoringTool(Tool):
     overwrite = Bool(default_value=False, help="Overwrite the output file if it exists").tag(config=True)
 
     progress_bar = Bool(default_value=False, help="Show a progress bar during the event loop").tag(config=True)
+
+    event_rate_chunk_duration = Float(
+        default_value=10.0,
+        min=1e-3,
+        help="Duration of the chunks of the event rates (s)",
+    ).tag(config=True)
+
+    pedestal_cleaning_chunk_size = Int(
+        default_value=100,
+        min=1,
+        help="Number of pedestal events of the chunks of the statistics of the cleaning of the pedestal events",
+    ).tag(config=True)
 
     pointing_update_interval = Float(
         default_value=1.0,
@@ -123,6 +150,7 @@ class MonitoringTool(Tool):
             R0R1Calibrator, CameraCoefficientsCalculator, SiPMVoltageDropModel, CameraCalibrator,
             ImageSaturationCorrector, WaveformStatisticsCalculator, ImageStatisticsCalculator,
         ]
+        + classes_with_traits(ImageProcessor)
         + classes_with_traits(EventSource)
         + classes_with_traits(StatisticsAggregator)
         + classes_with_traits(BaseChunking)
@@ -147,6 +175,8 @@ class MonitoringTool(Tool):
         self.image_saturation_corrector = ImageSaturationCorrector(parent=self, subarray=subarray)
         self.waveform_calculator = WaveformStatisticsCalculator(parent=self, subarray=subarray)
         self.image_calculator = ImageStatisticsCalculator(parent=self, subarray=subarray)
+        # cleaning of the pedestal images, configured as in sst1mpipe-process (ImageProcessor)
+        self.image_processor = ImageProcessor(parent=self, subarray=subarray)
         for calculator in (self.waveform_calculator, self.image_calculator):
             try:
                 check_chunk_shift(calculator)
@@ -155,9 +185,14 @@ class MonitoringTool(Tool):
 
         # time of the first and last event of each telescope
         self.event_times = {}
+        # time (jd1, jd2: no time conversion per event), camera event number and cosmic (not pedestal)
+        # of the events of each telescope
+        self.event_numbers = defaultdict(list)
         # quantities of the pedestal events of each (telescope, event type), in the event loops
         self.pedestal_waveforms = defaultdict(list)
         self.pedestal_images = defaultdict(list)
+        self.pedestal_peak_times = defaultdict(list)
+        self.pedestal_cleaning = {}
         # statistics and camera calibration coefficients of each (telescope, event type)
         self.waveform_statistics = {}
         self.image_statistics = {}
@@ -172,9 +207,20 @@ class MonitoringTool(Tool):
                 time = event.tel[tel_id].dl0.trigger.time
                 first, _ = self.event_times.get(tel_id, (time, time))
                 self.event_times[tel_id] = (first, time)
+                self.event_numbers[tel_id].append((
+                    time.jd1, time.jd2, event.tel[tel_id].r0.camera_event_number,
+                    event.dl0.trigger.event_type not in PEDESTAL_EVENT_TYPES,
+                    triggered_patches(event.tel[tel_id].r0),
+                ))
             if event.dl0.trigger.event_type in PEDESTAL_EVENT_TYPES:
                 self.add_pedestal_waveforms(event, event.dl0.trigger.event_type)
         self.waveform_statistics = self.compute_statistics(self.pedestal_waveforms, self.waveform_calculator, "waveform")
+        model = self.coefficients_calculator.voltage_drop_model
+        for (tel_id, _), table in self.waveform_statistics.items():
+            # NSB rate of the pixels from the std of the ADC samples (limited to the range of the model)
+            low, high = model.variance_range(tel_id)
+            variance = np.clip(np.asarray(table["std"], dtype=np.float64) ** 2, low, high)
+            table["nsb_rate"] = model.nsb_rate(tel_id, variance).astype(np.float32)
         if len(self.waveform_statistics) == 0:
             return
         self.coefficients = {
@@ -184,7 +230,7 @@ class MonitoringTool(Tool):
         # second pass: images of the pedestal events, calibrated with the coefficients of the
         # first pass, as the events by sst1mpipe-process
         coefficients = {
-            event_type: LastChunkCoefficients({
+            event_type: CentredChunkCoefficients({
                 tel_id: table for (tel_id, table_type), table in self.coefficients.items() if table_type == event_type
             })
             for event_type in {event_type for _, event_type in self.coefficients}
@@ -200,6 +246,10 @@ class MonitoringTool(Tool):
                 self.n_pedestals_without_statistics,
             )
         self.image_statistics = self.compute_statistics(self.pedestal_images, self.image_calculator, "image")
+        event_type = self.event_source.pedestal_event_type
+        for (tel_id, table_type), statistics in self.image_statistics.items():
+            if table_type == event_type:
+                self.pedestal_cleaning[tel_id] = self.clean_pedestal_images(tel_id, event_type, statistics)
 
     def with_progress_bar(self, source, description):
         """Events of the event source, with a progress bar"""
@@ -244,6 +294,32 @@ class MonitoringTool(Tool):
             # shape (n_channels, n_pixels) of the ctapipe pixel statistics
             image = np.asarray(dl1.image, dtype=np.float32)[np.newaxis]
             self.pedestal_images[tel_id, event_type].append((event.tel[tel_id].dl0.trigger.time, event.index.event_id, image))
+            self.pedestal_peak_times[tel_id, event_type].append(dl1.peak_time)
+
+    def clean_pedestal_images(self, tel_id, event_type, statistics):
+        """
+        Cleaning of the pedestal images of the telescope as in sst1mpipe-process (ImageProcessor
+        cleaner, with the std of the pedestal images interpolated between the chunks around the event), in
+        chunks of pedestal_cleaning_chunk_size events (`~sst1mpipe.monitoring.compute_pedestal_statistics`)
+        """
+        cleaner = self.image_processor.clean
+        rows = self.pedestal_images[tel_id, event_type]
+        times = Time([time for time, _, _ in rows])
+        # std of channel 0 (the images are gain selected), interpolated between the centres of the chunks
+        before, after, weight = chunk_interpolation(Time(statistics["time_start"]), Time(statistics["time_end"]), times)
+        stds = interpolate_chunks(np.asarray(statistics["std"])[:, 0], before, after, weight)
+        survived, raised = [], []
+        for (_, _, image), peak_time, std in zip(rows, self.pedestal_peak_times[tel_id, event_type], stds, strict=True):
+            monitoring = CameraMonitoringContainer()
+            monitoring.pixel_statistics.pedestal_image.std = std
+            survived.append(np.any(cleaner(tel_id, image[0], peak_time, monitoring=monitoring)))
+            raised.append(
+                np.mean(cleaner.pedestal_factor.tel[tel_id] * std > cleaner.picture_threshold_pe.tel[tel_id])
+                if isinstance(cleaner, NSBImageCleaner) else np.nan
+            )
+        return compute_pedestal_statistics(
+            times.unix_tai, [event_id for _, event_id, _ in rows], survived, raised, self.pedestal_cleaning_chunk_size,
+        )
 
     def compute_statistics(self, pedestal_events, calculator, column):
         """
@@ -276,6 +352,13 @@ class MonitoringTool(Tool):
         self.write_statistics_tables(self.waveform_statistics, "waveform", R0_PIXEL_STATISTICS_GROUP)
         self.write_statistics_tables(self.image_statistics, "image", DL1_PIXEL_STATISTICS_GROUP)
         self.write_coefficients_tables()
+        self.write_event_rate_tables()
+        for tel_id, table in self.pedestal_cleaning.items():
+            write_table(table, self.output_path, f"{DL1_PEDESTAL_CLEANING_GROUP}/tel_{tel_id:03d}")
+            self.log.info(
+                "Cleaning of the pedestal events of telescope %d: survival fraction %.3f",
+                tel_id, np.mean(table["pedestal_survival_fraction"]),
+            )
         Provenance().add_output_file(str(self.output_path), role="Monitoring")
         self.log.info("Monitoring data written in %s", self.output_path)
 
@@ -314,7 +397,8 @@ class MonitoringTool(Tool):
 
     def write_pointing_tables(self):
         """
-        Altitude and azimuth of the pointing of each telescope every pointing_update_interval,
+        Altitude, azimuth and angular distance to the Moon of the pointing of each telescope, and altitude
+        of the Sun, every pointing_update_interval,
         from its first to its last event
         """
         pointing = self.event_source.pointing
@@ -329,7 +413,12 @@ class MonitoringTool(Tool):
             times = first + offsets * u.s
             location = locations[subarray.tel_index_array[tel_id]]
             altaz = pointing.transform_to(AltAz(obstime=times, location=location))
-            table = QTable(dict(time=times, azimuth=altaz.az.to(u.rad), altitude=altaz.alt.to(u.rad)))
+            moon = get_body("moon", times, location).transform_to(altaz)
+            table = QTable(dict(
+                time=times, azimuth=altaz.az.to(u.rad), altitude=altaz.alt.to(u.rad),
+                moon_separation=altaz.separation(moon).to(u.rad),
+                sun_altitude=get_body("sun", times, location).transform_to(altaz).alt.to(u.rad),
+            ))
             write_table(table, self.output_path, f"{DL0_TEL_POINTING_GROUP}/tel_{tel_id:03d}")
             self.log.info("Pointing of telescope %d: %d rows", tel_id, len(table))
 
@@ -343,6 +432,22 @@ class MonitoringTool(Tool):
             if table_type == event_type:
                 write_table(table, self.output_path, f"{DL1_CAMERA_COEFFICIENTS_GROUP}/tel_{tel_id:03d}")
                 self.log.info("Camera calibration coefficients of telescope %d: %d chunks", tel_id, len(table))
+
+    def write_event_rate_tables(self):
+        """Rates and live fraction of the events of each telescope (`~sst1mpipe.monitoring.compute_event_rates`)"""
+        for tel_id, rows in self.event_numbers.items():
+            jd1, jd2, number, is_cosmic, patches = zip(*rows, strict=True)
+            time = Time(np.array(jd1), np.array(jd2), format="jd", scale=self.event_times[tel_id][0].scale).unix_tai
+            # rate per trigger patch only if the trigger outputs are in the data for every event
+            patches = None if any(p is None for p in patches) else np.array(patches)
+            table = compute_event_rates(
+                time, np.array(number), np.array(is_cosmic), self.event_rate_chunk_duration * u.s, patches,
+            )
+            write_table(table, self.output_path, f"{R0_EVENT_RATE_GROUP}/tel_{tel_id:03d}")
+            self.log.info(
+                "Event rate of telescope %d: %d chunks, live fraction %.3f",
+                tel_id, len(table), np.nanmean(table["live_fraction"]),
+            )
 
     def write_statistics_tables(self, statistics, column, group):
         """Statistics of each telescope and event type, in the tables ``group/<event type>_<column>/tel_XXX``"""

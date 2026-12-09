@@ -24,7 +24,7 @@ from traitlets.config import Config
 
 import sst1mpipe
 from sst1mpipe.io.containers import DL1_info, DL2_info
-from sst1mpipe.monitoring import last_chunk_index
+from sst1mpipe.monitoring import chunk_interpolation, interpolate_chunks
 from sst1mpipe.resources import DATA_CONFIG_FILE, MC_CONFIG_FILES, PDE_CORRECTION_FACTORS_FILE
 from sst1mpipe.utils.utils import (
     SIMULATION_OBSTIME,
@@ -372,15 +372,14 @@ def add_dl1_extra_parameters(events, input_file, tel):
 def pedestal_mean_charge(input_file, tel, times):
     """
     Mean over the pixels of the mean charge of the pedestal images (p.e.) at the given times:
-    statistics of the last chunk of pedestal events ended before each time, i.e. of the last
-    pedestal events (the first chunk for the times before its end), as for the calibration
+    statistics of the chunks of pedestal events interpolated between their centres, as for the calibration
     (SST1MMonitoringSource), from the DL1 monitoring data of the file (sst1mpipe-monitoring)
     """
     chunks = read_table(input_file, f"{DL1_PEDESTAL_GROUP}/{tel}")
     chunks.sort("time_start")
     mean = np.asarray(chunks["mean"], dtype=np.float64)
     mean = np.nanmean(mean.reshape(len(mean), -1), axis=1)
-    return mean[last_chunk_index(chunks["time_end"], Time(times))]
+    return interpolate_chunks(mean, *chunk_interpolation(Time(chunks["time_start"]), Time(chunks["time_end"]), Time(times)))
 
 
 def load_dl1_sst1m(
@@ -625,6 +624,8 @@ def load_photon_list_sst1m(input_file, tel=None, config=None, table='astropy', e
 # and ADC samples (same structure, at the R0 level)
 R0_PIXEL_STATISTICS_GROUP = "/r0/monitoring/telescope/calibration/camera/pixel_statistics"
 DL1_PEDESTAL_GROUP = DL1_SKY_PEDESTAL_IMAGE_GROUP
+R0_EVENT_RATE_GROUP = "/r0/monitoring/telescope/event_rate"
+DL1_PEDESTAL_CLEANING_GROUP = "/dl1/monitoring/telescope/pedestal_cleaning"
 R0_PEDESTAL_GROUP = f"{R0_PIXEL_STATISTICS_GROUP}/sky_pedestal_waveform"
 
 
@@ -702,8 +703,9 @@ def attach_monitoring_file(monitoring_file, output_file):
 
     1. the data known by ctapipe (pointing, statistics of the images), with the ctapipe HDF5Merger
        (as ``ctapipe-merge --merge-strategy monitoring-only``)
-    2. the statistics of the ADC samples (``R0_PIXEL_STATISTICS_GROUP``), ignored by the
-       HDF5Merger: the whole group is copied. A run without pedestal events has none.
+    2. the statistics of the ADC samples (``R0_PIXEL_STATISTICS_GROUP``) the event rates
+       (``R0_EVENT_RATE_GROUP``) and the cleaning of the pedestal events (``DL1_PEDESTAL_CLEANING_GROUP``),
+       ignored by the HDF5Merger: the whole groups are copied. A run without pedestal events has none.
 
     Parameters
     ----------
@@ -716,14 +718,15 @@ def attach_monitoring_file(monitoring_file, output_file):
     with HDF5Merger(output_path=output_file, append=True, merge_strategy="monitoring-only") as merger:
         merger(monitoring_file)
 
-    # 2. statistics of the ADC samples
+    # 2. statistics of the ADC samples and event rates
     with tables.open_file(monitoring_file) as source, tables.open_file(output_file, mode="a") as output:
-        if R0_PIXEL_STATISTICS_GROUP not in source:
-            return
-        parent = R0_PIXEL_STATISTICS_GROUP.rsplit("/", 1)[0]
-        if parent not in output:
-            output.create_group(*parent.rsplit("/", 1), createparents=True)
-        source.copy_node(R0_PIXEL_STATISTICS_GROUP, newparent=output.get_node(parent), recursive=True, overwrite=True)
+        for group in (R0_PIXEL_STATISTICS_GROUP, R0_EVENT_RATE_GROUP, DL1_PEDESTAL_CLEANING_GROUP):
+            if group not in source:
+                continue
+            parent = group.rsplit("/", 1)[0]
+            if parent not in output:
+                output.create_group(*parent.rsplit("/", 1), createparents=True)
+            source.copy_node(group, newparent=output.get_node(parent), recursive=True, overwrite=True)
 
 
 #: groups of the monitoring data in the event files (ctapipe and sst1mpipe)
