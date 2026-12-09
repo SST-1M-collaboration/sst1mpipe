@@ -79,9 +79,8 @@ def _validity_axis(ax, tel_ids):
 
 
 def _finish(fig, axes, pdf):
-    # few ticks: the date and time labels are wide
-    axes[-1].xaxis.set_major_locator(mdates.AutoDateLocator(maxticks=7))
-    axes[-1].xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m-%d\n%H:%M"))
+    axes[-1].xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m-%d %H:%M"))
+    plt.setp(axes[-1].get_xticklabels(), rotation=45, ha="right", rotation_mode="anchor")
     axes[-1].set_xlabel("time [UTC]", fontsize=14)
     fig.align_ylabels(axes)
     axes[-1].tick_params(axis="x", labelsize=14)
