@@ -3,8 +3,8 @@ Plots of the data quality metrics as a function of time (``sst1mpipe-data-qualit
 output files of sst1mpipe-data-quality (e.g. all the runs of a night):
 
 - pages of at most `MAX_METRICS_PER_PAGE` metrics: for each metric, the value of each chunk with the
-  accepted range of the YAML config (dashed limits and band) and the failed chunks, and below it a thin
-  panel with the chunks passing the criteria in black, one line per telescope
+  accepted range of the YAML config (green band, dashed limits with their values) and the failed
+  chunks, and below it a thin panel with the chunks passing the criteria, in the color of the telescope
 - a last page with the good time intervals of each telescope in black, the observation time, the GTI
   time and their ratio
 """
@@ -73,12 +73,13 @@ def _duration(seconds):
 
 def _validity_axis(ax, tel_ids):
     ax.set_ylim(-0.5, len(tel_ids) - 0.5)
+    ax.margins(y=0)
     ax.set_yticks(range(len(tel_ids)), [f"tel {tel_id}" for tel_id in tel_ids], fontsize=7)
     ax.tick_params(axis="y", length=0)
 
 
 def _finish(fig, axes, path):
-    axes[-1].xaxis.set_major_formatter(mdates.DateFormatter("%H:%M"))
+    axes[-1].xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m-%d\n%H:%M"))
     axes[-1].set_xlabel("time [UTC]")
     fig.align_ylabels(axes)
     fig.savefig(path, dpi=110, bbox_inches="tight")
@@ -102,7 +103,7 @@ def plot_quality(files, metrics, output):
     paths = []
     pages = [metrics[i:i + MAX_METRICS_PER_PAGE] for i in range(0, len(metrics), MAX_METRICS_PER_PAGE)]
     for number, page in enumerate(pages, start=1):
-        ratios = [r for _ in page for r in (4, 0.25 * len(tel_ids))]
+        ratios = [r for _ in page for r in (4, 0.4)]
         fig, axes = plt.subplots(len(ratios), 1, figsize=(12, 0.9 * sum(ratios)), sharex=True,
                                  gridspec_kw=dict(height_ratios=ratios, hspace=0))
         for metric, ax, valid_ax in zip(page, axes[::2], axes[1::2], strict=True):
@@ -111,7 +112,7 @@ def plot_quality(files, metrics, output):
             if log:
                 ax.set_yscale("log")
             low, high = (factor * limit for limit in accepted_range(metric))
-            for row, tel_id in enumerate(tel_ids):
+            for tel_id in tel_ids:
                 color = TEL_COLORS.get(tel_id, "gray")
                 for _, results in data[tel_id]:
                     result = results[name]
@@ -123,21 +124,26 @@ def plot_quality(files, metrics, output):
                     passed = np.asarray(result["overall_pass"], dtype=bool)
                     ax.hlines(value, start, stop, color=color, lw=2)
                     ax.plot(start[~passed], value[~passed], "x", color="red", ms=5)
-                    valid_ax.hlines(np.full(passed.sum(), row), start[passed], stop[passed], color="black", lw=4)
+                    for begin, end in zip(start[passed], stop[passed], strict=True):
+                        valid_ax.axvspan(begin, end, color=color, alpha=0.6, lw=0)
             if ylim is not None:
                 ax.set_ylim(*ylim)
             bottom, top = ax.get_ylim()
-            ax.axhspan(max(low, bottom), min(high, top), color="tab:blue", alpha=0.1, lw=0)
+            ax.axhspan(max(low, bottom), min(high, top), color="green", alpha=0.12, lw=0)
             for limit in (low, high):
                 if bottom <= limit <= top:
-                    ax.axhline(limit, color="tab:blue", ls="--", lw=1)
+                    ax.axhline(limit, color="green", ls="--", lw=1)
+                    ax.annotate(f"{limit:g}", (0.002, limit), xycoords=("axes fraction", "data"),
+                                color="green", fontsize=7, va="bottom")
             ax.set_ylabel(ylabel, fontsize=8)
             ax.tick_params(axis="y", labelsize=7)
-            _validity_axis(valid_ax, tel_ids)
+            valid_ax.set_yticks([])
+            valid_ax.set_ylabel("valid", fontsize=7, rotation=0, ha="right", va="center")
         for tel_id in tel_ids:
             axes[0].plot([], [], color=TEL_COLORS.get(tel_id, "gray"), lw=2, label=f"tel {tel_id}")
         axes[0].plot([], [], "x", color="red", label="failed chunk")
-        axes[0].legend(fontsize=7, loc="upper right", ncol=len(tel_ids) + 1)
+        axes[0].fill_between([], [], color="green", alpha=0.12, label="accepted range")
+        axes[0].legend(fontsize=7, loc="upper right", ncol=len(tel_ids) + 2)
         path = output.with_name(f"{output.stem}_{number}{output.suffix}")
         _finish(fig, axes, path)
         paths.append(path)
