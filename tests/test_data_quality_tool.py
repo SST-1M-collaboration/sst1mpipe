@@ -1,10 +1,9 @@
 """sst1mpipe-data-quality: metrics of the monitoring files checked with the CTAO qualpipe (optional)"""
-import re
-
 import numpy as np
 import pytest
 import yaml
 from ctapipe.core import ToolConfigurationError, run_tool
+from astropy.io import fits
 from ctapipe.io import read_table
 
 pytest.importorskip("qualpipe")
@@ -55,22 +54,10 @@ def test_default_config(observation_monitoring, tmp_path):
     fits_gti = GTI.read(gti_file)
     np.testing.assert_allclose((fits_gti.time_start - gti["start"]).to_value("s"), 0, atol=1e-6)
     np.testing.assert_allclose((fits_gti.time_stop - gti["stop"]).to_value("s"), 0, atol=1e-6)
+    assert fits.getheader(gti_file, "GTI")["TELLIST"] == str(TEL_ID)
     # the monitoring data are copied in the output file
     coefficients = read_table(output, f"/dl1/monitoring/telescope/calibration/camera/coefficients/tel_{TEL_ID:03d}")
     assert len(coefficients) > 0
-
-
-def test_stereo_gti(observation_monitoring, tmp_path):
-    """stereo GTI: intersection of the GTIs of the telescopes"""
-    (tel_a, file_a), (tel_b, file_b) = sorted(observation_monitoring.items())
-    run_data_quality(file_a, tmp_path / "a.quality.h5")
-    run_data_quality(file_b, tmp_path / "b.quality.h5", f"--DataQualityTool.stereo_quality_files={[str(tmp_path / 'a.quality.h5')]}")
-    gti_a = read_table(tmp_path / "a.quality.h5", f"/dl1/monitoring/telescope/quality/gti/tel_{tel_a:03d}")
-    gti_b = read_table(tmp_path / "b.quality.h5", f"/dl1/monitoring/telescope/quality/gti/tel_{tel_b:03d}")
-    stereo = read_table(tmp_path / "b.quality.h5", "/dl1/monitoring/subarray/quality/gti")
-    expected = intersect_time_intervals(gti_a, gti_b)
-    assert len(stereo) == len(expected)
-    np.testing.assert_allclose(stereo["start"].unix_tai, expected["start"].unix_tai)
 
 
 def test_thresholds_from_yaml(observation_monitoring, tmp_path):
@@ -125,15 +112,3 @@ def test_good_time_intervals():
     assert np.allclose(gti["start"].unix_tai, [0]) and np.allclose(gti["stop"].unix_tai, [32])
     stereo = intersect_time_intervals(gti, good_time_intervals([results([5, 15], [True, True])], tolerance=0.0))
     assert np.allclose(stereo["start"].unix_tai, [5]) and np.allclose(stereo["stop"].unix_tai, [25])
-
-
-
-def test_plot(observation_monitoring, tmp_path):
-    """--plot: metrics as a function of time at the end of the tool, with the stereo quality files"""
-    (_, file_a), (_, file_b) = sorted(observation_monitoring.items())
-    run_data_quality(file_a, tmp_path / "a.quality.h5")
-    plot = tmp_path / "b.pdf"
-    run_data_quality(file_b, tmp_path / "b.quality.h5", f"--plot={plot}",
-                     f"--DataQualityTool.stereo_quality_files={[str(tmp_path / 'a.quality.h5')]}")
-    # 13 metrics: 4 pages of at most 4 metrics, and the page of the good time intervals
-    assert len(re.findall(rb"/Type /Page\b(?!s)", plot.read_bytes())) == 5
