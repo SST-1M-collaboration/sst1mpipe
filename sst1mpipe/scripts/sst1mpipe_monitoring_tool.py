@@ -16,8 +16,8 @@ Content of the monitoring file:
   the file, or SST1MEventSource.pointing_ra/pointing_dec) every pointing_update_interval
   from the first to the last event of the telescope, in the table
   dl0/monitoring/telescope/pointing/tel_XXX (read by the ctapipe PointingInterpolator)
-- statistics of the ADC samples of the pedestal events (WaveformStatisticsCalculator), in rolling
-  chunks of pedestal events (a chunk of the last chunk_size pedestal events every chunk_shift):
+- statistics of the ADC samples of the pedestal events (WaveformStatisticsCalculator), in successive
+  chunks of chunk_size pedestal events (default 100), interpolated at the time of the events by sst1mpipe-process:
   mean and median of the baseline, std (noise) of the samples and NSB rate (MHz, voltage drop
   model, from the std), in the table
   r0/monitoring/telescope/calibration/camera/pixel_statistics/<event type>_waveform/tel_XXX
@@ -33,7 +33,7 @@ Content of the monitoring file:
   the voltage drop) and outlier_mask (dead pixels), in the ctapipe table
   dl1/monitoring/telescope/calibration/camera/coefficients/tel_XXX
 - statistics of the images of the pedestal events (ImageStatisticsCalculator), calibrated as by
-  sst1mpipe-process, in rolling chunks of pedestal events, in the ctapipe pixel statistics table
+  sst1mpipe-process, in successive chunks of pedestal events, in the ctapipe pixel statistics table
   dl1/monitoring/telescope/calibration/camera/pixel_statistics/<event type>_image/tel_XXX
 
 The event type of the pedestal events is sky_pedestal, dark_pedestal (dark runs) or
