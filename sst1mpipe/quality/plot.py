@@ -164,9 +164,13 @@ def _plot_gti(data, tel_ids, pdf):
             last = max(Time(result["time_end"]).max() for result in chunks)
             observation += (last - first).to_value("s")
             good += np.sum((Time(gti["stop"]) - Time(gti["start"])).to_value("s")) if len(gti) else 0.0
-            ax.hlines(np.full(len(gti), row), _datetimes(gti["start"]), _datetimes(gti["stop"]), color=TEL_COLORS.get(tel_id, "gray"), lw=8)
+            # boxes filling the row of the telescope, up to the axis and to the row of the other telescope
+            for start, stop in zip(_datetimes(gti["start"]), _datetimes(gti["stop"]), strict=True):
+                ax.fill_between([start, stop], row - 0.5, row + 0.5, color=TEL_COLORS.get(tel_id, "gray"), lw=0)
         ratio = good / observation if observation > 0 else np.nan
         lines.append(f"tel {tel_id}: GTI {_duration(good)} / observation {_duration(observation)} = {ratio:.0%}")
     _validity_axis(ax, tel_ids)
+    for row in range(1, len(tel_ids)):
+        ax.axhline(row - 0.5, color="black", lw=0.8)
     ax.set_title("good time intervals\n" + "\n".join(lines), fontsize=14, loc="left")
     _finish(fig, [ax], pdf)
