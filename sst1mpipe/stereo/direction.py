@@ -17,7 +17,7 @@ Selected in the configuration of the disp reconstructor::
 
 or when the models are applied (``sst1mpipe-apply-models --ApplyModels.disp_stereo_combiner=<name>``).
 
-ctapipe finds the combiners among the imported subclasses of ``StereoCombiner``: ``sst1mpipe.ml`` must
+ctapipe finds the combiners among the imported subclasses of ``StereoCombiner``: ``sst1mpipe.stereo`` must
 be imported, as by the sst1mpipe tools.
 """
 from abc import abstractmethod
@@ -37,8 +37,8 @@ __all__ = [
     "StereoDispSignCombiner",
     "StereoDispSignClosestCombiner",
     "StereoDispSignCrossingCombiner",
-    "disp_sign_combination",
-    "axes_crossing_disp_signs",
+    "choose_closest_disp_signs",
+    "choose_axes_crossing_disp_signs",
 ]
 
 
@@ -47,7 +47,7 @@ def _unit_vectors(alt, az):
     return np.stack([np.cos(alt) * np.cos(az), np.cos(alt) * np.sin(az), np.sin(alt)], axis=-1)
 
 
-def disp_sign_combination(alt_plus, az_plus, alt_minus, az_minus):
+def choose_closest_disp_signs(alt_plus, az_plus, alt_minus, az_minus):
     """
     Disp signs of the telescopes of events (SST-1M Crab paper, MAGIC): each telescope gives two
     possible source positions, at its disp norm on either side of the image centroid along the major
@@ -73,7 +73,7 @@ def disp_sign_combination(alt_plus, az_plus, alt_minus, az_minus):
     """
     plus, minus = _unit_vectors(alt_plus, az_plus), _unit_vectors(alt_minus, az_minus)
     if plus.ndim == 2:  # one event
-        return disp_sign_combination(*(np.atleast_2d(x) for x in (alt_plus, az_plus, alt_minus, az_minus)))[0]
+        return choose_closest_disp_signs(*(np.atleast_2d(x) for x in (alt_plus, az_plus, alt_minus, az_minus)))[0]
     n_events, n_tel = plus.shape[:2]
     if n_tel < 2:
         raise ValueError(f"disp sign combination: two telescopes needed, got {n_tel}")
@@ -89,7 +89,7 @@ def disp_sign_combination(alt_plus, az_plus, alt_minus, az_minus):
     return combinations[best]
 
 
-def axes_crossing_disp_signs(hillas, disps):
+def choose_axes_crossing_disp_signs(hillas, disps):
     """
     Signs of the disp of two telescopes by the crossing of the major axes (`StereoDispSignCrossingCombiner`,
     the former ``StereoMARSCombiner`` of sst1mpipe; not the method of the SST-1M Crab paper): the crossing of the major axes of the two images is
@@ -308,18 +308,18 @@ class StereoDispSignClosestCombiner(StereoDispSignCombiner):
     """
     Stereo direction of the SST-1M Crab paper (arXiv:2506.01733, Sec. 4.3.2; the MAGIC approach,
     ``stereo_reconstruction`` of sst1mpipe < 0.9): of the combinations of the disp signs of the
-    telescopes, the one whose positions are the closest (`disp_sign_combination`); intensity weighted
+    telescopes, the one whose positions are the closest (`choose_closest_disp_signs`); intensity weighted
     mean; stereo events: both telescopes valid (``min_telescopes`` 2). See `StereoDispSignCombiner`.
     """
 
     def _signs(self, hillas, disps, plus, minus):
-        return disp_sign_combination(plus[0], plus[1], minus[0], minus[1])
+        return choose_closest_disp_signs(plus[0], plus[1], minus[0], minus[1])
 
 
 class StereoDispSignCrossingCombiner(StereoDispSignCombiner):
     """
     The former ``StereoMARSCombiner`` of sst1mpipe: each telescope takes the disp sign whose position is
-    the closest to the crossing of the major axes of the two telescopes (`axes_crossing_disp_signs`,
+    the closest to the crossing of the major axes of the two telescopes (`choose_axes_crossing_disp_signs`,
     two telescopes only: ``NotImplementedError`` for more); intensity weighted mean. By default the
     events with one valid telescope are kept with the sign of its classifier (``min_telescopes`` 1, as
     the ``StereoMARSCombiner``). Not the method of the SST-1M Crab paper (`StereoDispSignClosestCombiner`).
@@ -332,7 +332,7 @@ class StereoDispSignCrossingCombiner(StereoDispSignCombiner):
 
     def _signs(self, hillas, disps, plus, minus):
         return np.array([
-            axes_crossing_disp_signs(
+            choose_axes_crossing_disp_signs(
                 [{name: hillas[name][event, i] for name in hillas} for i in range(disps.shape[1])], disps[event],
             )
             for event in range(disps.shape[0])

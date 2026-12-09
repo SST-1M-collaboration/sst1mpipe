@@ -96,7 +96,7 @@ def test_load_dl1_sst1m_trigger_time(dl1_file, tmp_path, table):
     clock = dict(zip(event_id, seconds * S_TO_NS + nanoseconds, strict=True))
 
     # parameters table in another order than the trigger table, with the pointing
-    # columns written by write_extra_parameters
+    # pointing columns in the parameters table
     dl1 = tmp_path / "events.dl1.h5"
     shutil.copy(output, dl1)
     params = read_table(dl1, f"/dl1/event/telescope/parameters/{tel}")

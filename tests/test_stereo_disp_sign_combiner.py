@@ -16,11 +16,11 @@ from ctapipe.reco.preprocessing import telescope_to_horizontal
 from ctapipe.reco.reconstructor import ReconstructionProperty
 from ctapipe.reco.stereo_combination import StereoCombiner, StereoMeanCombiner
 
-from sst1mpipe.ml import (
+from sst1mpipe.stereo import (
     StereoDispSignClosestCombiner,
     StereoDispSignCrossingCombiner,
-    axes_crossing_disp_signs,
-    disp_sign_combination,
+    choose_axes_crossing_disp_signs,
+    choose_closest_disp_signs,
 )
 
 GEOMETRY = ReconstructionProperty.GEOMETRY
@@ -37,21 +37,21 @@ def test_combiner_is_available():
     assert crossing.weights == "intensity" and crossing.min_telescopes == 1  # as the former StereoMARSCombiner
 
 
-def test_disp_sign_combination():
+def test_choose_closest_disp_signs():
     """the combination of the signs whose positions are the closest"""
     alt, az = u.deg, u.deg
     # tel 1: + at (70, 10), - at (71, 10); tel 2: + at (70.5, 10.5), - at (70.05, 10): closest (+, -)
-    signs = disp_sign_combination([70, 70.5] * alt, [10, 10.5] * az, [71, 70.05] * alt, [10, 10] * az)
+    signs = choose_closest_disp_signs([70, 70.5] * alt, [10, 10.5] * az, [71, 70.05] * alt, [10, 10] * az)
     np.testing.assert_array_equal(signs, [1, -1])
     # several events at once
-    signs = disp_sign_combination([[70, 70.5], [71, 70.05]] * alt, [[10, 10.5], [10, 10]] * az,
+    signs = choose_closest_disp_signs([[70, 70.5], [71, 70.05]] * alt, [[10, 10.5], [10, 10]] * az,
                                   [[71, 70.05], [70, 70.5]] * alt, [[10, 10], [10, 10.5]] * az)
     np.testing.assert_array_equal(signs, [[1, -1], [-1, 1]])
     # three telescopes: smallest sum of the distances of the pairs
-    signs = disp_sign_combination([70, 72, 70.1] * alt, [10, 10, 10] * az, [72, 70.05, 73] * alt, [10, 10, 10] * az)
+    signs = choose_closest_disp_signs([70, 72, 70.1] * alt, [10, 10, 10] * az, [72, 70.05, 73] * alt, [10, 10, 10] * az)
     np.testing.assert_array_equal(signs, [1, -1, 1])
     with pytest.raises(ValueError, match="two telescopes"):
-        disp_sign_combination([[70]] * alt, [[10]] * az, [[71]] * alt, [[10]] * az)
+        choose_closest_disp_signs([[70]] * alt, [[10]] * az, [[71]] * alt, [[10]] * az)
 
 
 def direction(table, disp):
@@ -181,22 +181,22 @@ def _check_event_loop(combiner_cls):
     assert not event.dl2.stereo.geometry["disp"].is_valid
 
 
-def test_axes_crossing_disp_signs():
+def test_choose_axes_crossing_disp_signs():
     """each telescope takes the sign of its disp whose position is the closest to the crossing of the axes"""
     # major axes crossing at (0, 0): tel 1 centroid (1, 0) along lon, tel 2 centroid (0, 2) along lat
     hillas = [dict(fov_lon=1 * u.deg, fov_lat=0 * u.deg, psi=0 * u.deg),
               dict(fov_lon=0 * u.deg, fov_lat=2 * u.deg, psi=90 * u.deg)]
     for disps in ([0.9, 1.5], [-0.9, 1.5], [-0.9, -1.5]):
-        np.testing.assert_array_equal(axes_crossing_disp_signs(hillas, disps * u.deg), [-1, -1])
+        np.testing.assert_array_equal(choose_axes_crossing_disp_signs(hillas, disps * u.deg), [-1, -1])
     hillas[0]["fov_lon"], hillas[1]["fov_lat"] = -1 * u.deg, -2 * u.deg
-    np.testing.assert_array_equal(axes_crossing_disp_signs(hillas, [-0.9, -1.5] * u.deg), [1, 1])
+    np.testing.assert_array_equal(choose_axes_crossing_disp_signs(hillas, [-0.9, -1.5] * u.deg), [1, 1])
     # parallel axes: no crossing, the predicted signs
     parallel = [dict(fov_lon=0, fov_lat=0, psi=30), dict(fov_lon=0, fov_lat=1, psi=30)]
-    np.testing.assert_array_equal(axes_crossing_disp_signs(parallel, [0.5, -0.5]), [1, -1])
+    np.testing.assert_array_equal(choose_axes_crossing_disp_signs(parallel, [0.5, -0.5]), [1, -1])
     with pytest.raises(ValueError, match="two telescopes"):
-        axes_crossing_disp_signs(hillas[:1], [0.9])
+        choose_axes_crossing_disp_signs(hillas[:1], [0.9])
     with pytest.raises(NotImplementedError, match="more than two telescopes"):
-        axes_crossing_disp_signs([*hillas, hillas[0]], [0.9, 1.5, 0.3])
+        choose_axes_crossing_disp_signs([*hillas, hillas[0]], [0.9, 1.5, 0.3])
 
 
 def test_crossing_combiner():
@@ -211,7 +211,7 @@ def test_crossing_combiner():
             hillas = [{name: table[f"hillas_{name}"].quantity[row] for name in ("fov_lon", "fov_lat", "psi")}
                       for row in rows]
             disp = table["disp_tel_parameter"].quantity[rows]
-            corrected["disp_tel_parameter"][rows] = (axes_crossing_disp_signs(hillas, disp) * np.abs(disp)).to_value(u.deg)
+            corrected["disp_tel_parameter"][rows] = (choose_axes_crossing_disp_signs(hillas, disp) * np.abs(disp)).to_value(u.deg)
     corrected["disp_tel_alt"], corrected["disp_tel_az"] = direction(corrected, corrected["disp_tel_parameter"].quantity)
     expected = StereoMeanCombiner(prefix="disp", property=GEOMETRY, weights="intensity").predict_table(corrected)
     np.testing.assert_array_equal(stereo["disp_is_valid"], expected["disp_is_valid"])

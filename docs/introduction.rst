@@ -22,7 +22,7 @@ From PyPI
 
     pip install --pre sst1mpipe
 
-``--pre`` is needed for the alpha releases (or give the version, e.g. ``pip install sst1mpipe==0.32.0a1``).
+``--pre`` is needed for the alpha releases (or give the version, e.g. ``pip install sst1mpipe==0.32.0a2``).
 Python 3.12 is required. The test data are not in the package: the tests are run from the git
 repository (see `For developers`_).
 

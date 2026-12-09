@@ -1,0 +1,57 @@
+# stereo models (SST-1M Crab paper, arXiv:2506.01733): given after the mono configuration, it overrides only the
+# features and the quality criteria (lists are replaced, not appended), so the random forests stay in one place:
+#   sst1mpipe-train-energy-regressor ... --config sst1mpipe_train_energy_regressor.yaml --config sst1mpipe_train_stereo.yaml
+# features of the mono models + stereo parameters of the HillasReconstructor (impact distance, h_max), trained on
+# the events reconstructed by both telescopes; applied to the stereo events (sst1mpipe-stereo reconstructs them)
+TrainEnergyRegressor:
+  EnergyRegressor:
+    features: &position_features
+      - log_hillas_intensity
+      - hillas_width
+      - hillas_length
+      - hillas_wl
+      - hillas_skewness
+      - hillas_kurtosis
+      - timing_slope
+      - leakage_intensity_width_2
+      - hillas_fov_lon
+      - hillas_fov_lat
+      - cos_zenith
+      - HillasReconstructor_tel_impact_distance
+      - HillasReconstructor_h_max
+    MLQualityQuery:
+      quality_criteria: &stereo_cuts
+        # cuts of the SST-1M Crab paper: intensity > 45 p.e., leakage2 < 0.7
+        - ["intensity", "(hillas_intensity > 45) & (hillas_intensity < 1e6)"]
+        - ["width", "hillas_width > 0"]
+        - ["length", "hillas_length > 0"]
+        - ["leakage", "leakage_intensity_width_2 < 0.7"]
+        # stereo parameters of the HillasReconstructor (both telescopes)
+        - ["stereo", "np.isfinite(HillasReconstructor_h_max) & np.isfinite(HillasReconstructor_tel_impact_distance)"]
+TrainParticleClassifier:
+  ParticleClassifier:
+    features: *position_features
+    MLQualityQuery:
+      quality_criteria: *stereo_cuts
+TrainDispReconstructor:
+  DispReconstructor:
+    features:                  # no position in the camera (as the mono disp model)
+      - log_hillas_intensity
+      - hillas_width
+      - hillas_length
+      - hillas_wl
+      - hillas_skewness
+      - hillas_kurtosis
+      - timing_slope
+      - leakage_intensity_width_2
+      - cos_zenith
+      - HillasReconstructor_tel_impact_distance
+      - HillasReconstructor_h_max
+    MLQualityQuery:
+      quality_criteria: *stereo_cuts
+    # stereo direction of the SST-1M Crab paper (sst1mpipe.stereo.StereoDispSignClosestCombiner): the closest of
+    # the combinations of the disp signs, intensity weighted mean; stereo events: both telescopes valid
+    stereo_combiner_cls: StereoDispSignClosestCombiner
+    StereoDispSignClosestCombiner:
+      weights: intensity
+      min_telescopes: 2
