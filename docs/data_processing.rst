@@ -185,6 +185,13 @@ tool. With ``--gti-file <file>.fits``, the GTI is also written in a FITS file, `
 the telescope id in ``TELLIST``. The DL3 step takes the GTI files of the runs of an observation: union of the files of
 each telescope, then, for stereo, intersection of the telescopes (``sst1mpipe.quality.intersect_time_intervals``).
 
+The metrics of the quality files of several runs and telescopes (e.g. a night) are plotted as a function of time,
+with their accepted range and the GTI of each telescope and their intersection, in one PDF file:
+
+.. code-block:: bash
+
+    sst1mpipe-plot-data-quality --output 20250120.quality.pdf quality/*.quality.h5
+
 
 .. _process_step:
 
