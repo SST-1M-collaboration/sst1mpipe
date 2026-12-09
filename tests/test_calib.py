@@ -185,10 +185,10 @@ def test_voltage_drop_not_extrapolated(correction):
 
 
 def test_coefficients_of_invalid_chunks_are_not_used():
-    """the coefficients at a time are those of the last valid chunk ended before it"""
+    """the coefficients are interpolated between the centres of the valid chunks only"""
     from astropy.table import vstack
 
-    from sst1mpipe.io.monitoring_source import LastChunkCoefficients
+    from sst1mpipe.io.monitoring_source import CentredChunkCoefficients
 
     calculator = coefficients_calculator(voltage_drop_correction="global")
     chunks = []
@@ -199,19 +199,22 @@ def test_coefficients_of_invalid_chunks_are_not_used():
         statistics["is_valid"] = [is_valid]
         chunks.append(calculator(statistics, TEL_ID))
     table = vstack(chunks)
-    coefficients = LastChunkCoefficients({TEL_ID: table})
+    coefficients = CentredChunkCoefficients({TEL_ID: table})
 
     def factor(seconds):
         return coefficients(TEL_ID, Time("2026-01-20T22:00:00") + seconds * u.s).factor
 
-    np.testing.assert_array_equal(factor(15), table["factor"][0])
-    # after the invalid chunk (ended at 20 s): still the first chunk, then the third one (ended at 30 s)
-    np.testing.assert_array_equal(factor(25), table["factor"][0])
-    np.testing.assert_array_equal(factor(30), table["factor"][2])
+    # valid chunks centred at 5 s and 25 s, the invalid one (10 to 20 s) skipped
+    np.testing.assert_allclose(factor(5), table["factor"][0])
+    np.testing.assert_allclose(factor(15), 0.5 * (table["factor"][0] + table["factor"][2]))
+    np.testing.assert_allclose(factor(25), table["factor"][2])
+    # before the first centre and after the last one: the nearest chunk
+    np.testing.assert_allclose(factor(0), table["factor"][0])
+    np.testing.assert_allclose(factor(30), table["factor"][2])
     assert factor(31) is None and factor(-1) is None
     # no valid chunk: no coefficients
     table["is_valid"] = False
-    assert LastChunkCoefficients({TEL_ID: table})(TEL_ID, Time("2026-01-20T22:00:15")).factor is None
+    assert CentredChunkCoefficients({TEL_ID: table})(TEL_ID, Time("2026-01-20T22:00:15")).factor is None
 
 
 @pytest.mark.parametrize("flag_dead", [False, True])

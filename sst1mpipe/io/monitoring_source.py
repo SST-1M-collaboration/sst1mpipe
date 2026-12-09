@@ -13,25 +13,24 @@ from ctapipe.io.monitoringtypes import TelescopeMonitoringType
 from ctapipe.monitoring import StatisticsInterpolator
 
 from sst1mpipe.io.io import R0_PIXEL_STATISTICS_GROUP
-from sst1mpipe.monitoring import last_chunk_index
+from sst1mpipe.monitoring import chunk_interpolation, interpolate_chunks
 
 __all__ = [
-    "LastChunkCoefficients",
-    "LastChunkStatisticsInterpolator",
+    "CentredChunkCoefficients",
+    "CentredChunkStatisticsInterpolator",
     "SST1MMonitoringSource",
     "statistics_container",
     "waveform_statistics_interpolator",
 ]
 
 
-class LastChunkStatisticsInterpolator(StatisticsInterpolator):
+class CentredChunkStatisticsInterpolator(StatisticsInterpolator):
     """
-    Statistics of the last chunk of pedestal events ended at or before the requested time
-    (`~sst1mpipe.monitoring.last_chunk_index`): with rolling chunks, the statistics of the last
-    ``chunk_size`` pedestal events before the event. The ctapipe `~ctapipe.monitoring.ChunkInterpolator`
-    takes instead the last chunk started before the time, which contains the pedestal events
-    after it. The times before the end of the first chunk use the first chunk. Out of the time
-    range of the chunks (within ``timestamp_tolerance``), the statistics are NaN.
+    Statistics of the chunks of pedestal events interpolated linearly between the centres of the
+    chunks before and after the requested time (`~sst1mpipe.monitoring.chunk_interpolation`): with
+    successive chunks, the statistics of the pedestal events around the time. Before the centre of
+    the first chunk and after the one of the last chunk, the nearest chunk. Out of the time range of
+    the chunks (within ``timestamp_tolerance``), the statistics are NaN.
     """
 
     def add_table(self, tel_id, input_table):
@@ -44,24 +43,25 @@ class LastChunkStatisticsInterpolator(StatisticsInterpolator):
 
     def _interpolate_chunk(self, tel_id, column, time, timestamp_tolerance=0 * u.s):
         time_start, time_end = self.time_start[tel_id], self.time_end[tel_id]
-        values = self.values[tel_id][column]
+        values = np.asarray(self.values[tel_id][column])
         times = time.reshape(-1)
-        index = last_chunk_index(time_end, times)
+        before, after, weight = chunk_interpolation(time_start, time_end, times)
+        interpolated = interpolate_chunks(values, before, after, weight).astype(float)
         # astropy times: compared in a common time scale
         in_range = (times >= time_start[0] - timestamp_tolerance) & (times <= time_end.max() + timestamp_tolerance)
-        no_value = np.nan if np.isscalar(values[0]) else np.full_like(values[0], np.nan)
-        interpolated = [values[i] if ok else no_value for i, ok in zip(index, in_range, strict=True)]
-        return interpolated[0] if len(interpolated) == 1 else interpolated
+        interpolated[~in_range] = np.nan
+        return interpolated[0] if len(interpolated) == 1 else list(interpolated)
 
 
-class LastChunkCoefficients:
+class CentredChunkCoefficients:
     """
     Camera calibration coefficients (`~sst1mpipe.monitoring.CameraCoefficientsCalculator`) of the
-    last valid chunk of pedestal events ended at or before the requested time, as the statistics
-    (`LastChunkStatisticsInterpolator`). ``tables`` by telescope id, with the columns of the ctapipe
-    coefficients table and the start and end of the chunks. Out of the time range of the chunks
-    (within ``timestamp_tolerance``), or for a telescope without coefficients, the coefficients are
-    not filled (``factor`` None).
+    valid chunks of pedestal events, interpolated as the statistics (`CentredChunkStatisticsInterpolator`):
+    ``factor`` linearly between the centres of the chunks, a pixel is an outlier if it is in one of
+    the two chunks. ``tables`` by telescope id, with the columns of the ctapipe coefficients table
+    and the start and end of the chunks. Out of the time range of the chunks (within
+    ``timestamp_tolerance``), or for a telescope without coefficients, the coefficients are not
+    filled (``factor`` None).
 
     The ctapipe HDF5MonitoringSource takes the last coefficients of time before the event, but
     rejects the events before the first chunk.
@@ -71,25 +71,25 @@ class LastChunkCoefficients:
         self.tables = {}
         for tel_id, table in tables.items():
             table = table.copy()
-            table.sort("time_end")
+            table.sort("time_start")
             # time range of all the chunks; only the valid chunks are used
             first, last = Time(table["time_start"]).min(), Time(table["time_end"]).max()
             table = table[np.asarray(table["is_valid"], dtype=bool).reshape(len(table), -1).all(axis=1)]
-            self.tables[tel_id] = (table, Time(table["time_end"]), first, last)
+            self.tables[tel_id] = (table, Time(table["time_start"]), Time(table["time_end"]), first, last)
 
     def __call__(self, tel_id, time, timestamp_tolerance=0 * u.s):
         if tel_id not in self.tables:
             return CameraCalibrationContainer()
-        table, time_end, first, last = self.tables[tel_id]
+        table, time_start, time_end, first, last = self.tables[tel_id]
         if len(table) == 0 or time < first - timestamp_tolerance or time > last + timestamp_tolerance:
             return CameraCalibrationContainer()
-        row = table[last_chunk_index(time_end, time)]
+        before, after, weight = chunk_interpolation(time_start, time_end, time)
         # the pedestal is subtracted by the R0R1Calibrator: no pedestal offset nor time shift
         return CameraCalibrationContainer(
-            time=Time(row["time"]),
-            factor=np.asarray(row["factor"]),
-            outlier_mask=np.asarray(row["outlier_mask"], dtype=bool),
-            is_valid=bool(row["is_valid"]),
+            time=Time(table["time"][before]),
+            factor=interpolate_chunks(np.asarray(table["factor"]), before, after, weight),
+            outlier_mask=interpolate_chunks(np.asarray(table["outlier_mask"], dtype=bool), before, after, weight),
+            is_valid=True,
         )
 
 
@@ -103,14 +103,13 @@ class SST1MMonitoringSource(HDF5MonitoringSource):
       in ``camera.pixel_statistics.pedestal_waveform``
     - the camera calibration coefficients computed from them (voltage drop correction and dead
       pixels, `~sst1mpipe.monitoring.CameraCoefficientsCalculator`) in ``camera.coefficients``,
-      applied by the ctapipe CameraCalibrator (`LastChunkCoefficients`)
+      applied by the ctapipe CameraCalibrator (`CentredChunkCoefficients`)
     - the statistics of the images of the pedestal events of channel 0 in
       ``camera.pixel_statistics.pedestal_image``, of shape (n_pixels,) as the images (DigiCam
       has a single channel), for the NSBImageCleaner
 
-    The statistics at the time of the event are those of the last chunk of pedestal events ended
-    before it (`LastChunkStatisticsInterpolator`): with the rolling chunks of sst1mpipe-monitoring,
-    the statistics of the last pedestal events. Out of the time range of the chunks, within
+    The statistics at the time of the event are interpolated between the centres of the chunks of
+    pedestal events before and after it (`CentredChunkStatisticsInterpolator`). Out of the time range of the chunks, within
     ``timestamp_tolerance``, the statistics are not filled (``std`` is None). The outlier pixels of
     the statistics (e.g. the dead pixels) are NaN.
     Out of the time range of the pointing table, the pointing is NaN.
@@ -123,9 +122,9 @@ class SST1MMonitoringSource(HDF5MonitoringSource):
         self._process_coefficients(file)
 
     def _process_image_statistics(self):
-        """Statistics of the images of the pedestal events: last chunk ended before the event"""
+        """Statistics of the images of the pedestal events: interpolated between the centres of the chunks"""
         for name in list(self._pixel_stats):
-            interpolator = LastChunkStatisticsInterpolator()
+            interpolator = CentredChunkStatisticsInterpolator()
             for tel_id, tel_statistics in self._pixel_statistics.items():
                 if name in tel_statistics:
                     # the outliers are already NaN (HDF5MonitoringSource)
@@ -148,7 +147,7 @@ class SST1MMonitoringSource(HDF5MonitoringSource):
 
     def _process_coefficients(self, file):
         """
-        Camera calibration coefficients of the telescopes: last chunk ended before the event.
+        Camera calibration coefficients of the telescopes: interpolated between the centres of the chunks.
         With several files, the coefficients of each telescope are those of the last file which has them.
         """
         if not hasattr(self, "_coefficient_tables"):
@@ -190,7 +189,7 @@ class SST1MMonitoringSource(HDF5MonitoringSource):
                         statistics["pedestal_waveform"] = statistics_container(values)
             if self.has_camera_coefficients:
                 if self._coefficients is None:
-                    self._coefficients = LastChunkCoefficients(self._coefficient_tables)
+                    self._coefficients = CentredChunkCoefficients(self._coefficient_tables)
                 monitoring.camera.coefficients = self._coefficients(tel_id, time, self.timestamp_tolerance)
             if tel_id in self._telescope_pointings:
                 try:
@@ -204,11 +203,11 @@ def waveform_statistics_interpolator(tables):
     """
     Interpolator of the statistics of the ADC samples of the pedestal events (R0 tables
     ``<event type>_waveform`` of sst1mpipe-monitoring) of the telescopes, ``tables`` by telescope id:
-    the last chunk ended before the time (`LastChunkStatisticsInterpolator`), the outliers (e.g. the
+    interpolated between the centres of the chunks (`CentredChunkStatisticsInterpolator`), the outliers (e.g. the
     dead pixels) NaN, as in the HDF5MonitoringSource. Used by SST1MMonitoringSource and by
     sst1mpipe-monitoring to calibrate the images of the pedestal events.
     """
-    interpolator = LastChunkStatisticsInterpolator()
+    interpolator = CentredChunkStatisticsInterpolator()
     for tel_id, table in tables.items():
         table = table.copy()
         for column in ("mean", "median", "std"):

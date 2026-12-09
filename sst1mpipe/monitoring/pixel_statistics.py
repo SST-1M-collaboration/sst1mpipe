@@ -9,9 +9,10 @@ The statistics are computed with the ctapipe `~ctapipe.monitoring.PixelStatistic
   aggregated by the `PedestalWaveformAggregator`
 - `ImageStatisticsCalculator`: statistics of the calibrated images of the pedestal events (DL1)
 
-The chunks are rolling with ``chunk_shift``: a new chunk every ``chunk_shift`` pedestal events, each
-of the last ``chunk_size`` pedestal events (`compute_pixel_statistics`). At the time of an event, the
-statistics are those of the last chunk ended before it (`last_chunk_index`).
+The chunks are successive chunks of ``chunk_size`` pedestal events (``chunk_shift`` = ``chunk_size``,
+`compute_pixel_statistics`). At the time of an event, the statistics are interpolated linearly
+between the centres of the chunks before and after it (`chunk_interpolation`), i.e. from the
+pedestal events around it.
 
 The two calculators are distinct classes, so that they are configured separately,
 e.g. ``{"WaveformStatisticsCalculator": {"PedestalWaveformAggregator": {"SizeChunking": {"chunk_size": 100}}}}``.
@@ -31,7 +32,8 @@ __all__ = [
     "ImageStatisticsCalculator",
     "check_chunk_shift",
     "compute_pixel_statistics",
-    "last_chunk_index",
+    "chunk_interpolation",
+    "interpolate_chunks",
 ]
 
 
@@ -150,37 +152,50 @@ def check_chunk_shift(calculator):
             )
 
 
-def last_chunk_index(time_end, times):
+def chunk_interpolation(time_start, time_end, times):
     """
-    Index of the chunk of pedestal events to use at each time: the last chunk ended at or before
-    the time, i.e. the statistics of the last pedestal events before it. The times before the
-    end of the first chunk use the first chunk.
+    Linear interpolation between the centres of the chunks of pedestal events: at each time, the
+    chunks ``before`` and ``after`` it and the ``weight`` of ``after``, so that the statistics at
+    the time are ``(1 - weight) * values[before] + weight * values[after]``. Before the centre of the
+    first chunk and after the one of the last chunk, the nearest chunk (weight 0).
 
     Parameters
     ----------
-    time_end: astropy.time.Time
-        end of the chunks (time of their last pedestal event), in increasing order, as the
-        chunks of `compute_pixel_statistics`
+    time_start, time_end: astropy.time.Time
+        start and end of the chunks, in any order
     times: astropy.time.Time
         times, in any time scale
 
     Returns
     -------
-    numpy.ndarray of int
-        index of the chunk at each time (shape of ``times``)
-
-    Raises
-    ------
-    ValueError
-        if the chunks are not in increasing order of their end
+    before, after: numpy.ndarray of int
+        indices of the chunks (shape of ``times``)
+    weight: numpy.ndarray of float
+        weight of the chunk ``after``, in [0, 1]
     """
-    # seconds since the end of the first chunk: differences of astropy times, exact (two
-    # doubles) and in a common time scale
-    end = (time_end - time_end[0]).to_value(u.s)
-    if np.any(np.diff(end) < 0):
-        raise ValueError("The chunks must be in increasing order of their end time")
-    offset = (times - time_end[0]).to_value(u.s)
-    # number of chunks ended at or before each time (side="right": a chunk ending exactly at
-    # the time counts), minus one
-    index = np.searchsorted(end, offset, side="right") - 1
-    return np.clip(index, 0, len(end) - 1)
+    # seconds since the start of the first chunk: differences of astropy times, exact and in a
+    # common time scale
+    reference = time_start.min()
+    centre = 0.5 * ((time_start - reference).to_value(u.s) + (time_end - reference).to_value(u.s))
+    order = np.argsort(centre, kind="stable")
+    centre = centre[order]
+    offset = np.clip(np.atleast_1d((times - reference).to_value(u.s)), centre[0], centre[-1])
+    after = np.clip(np.searchsorted(centre, offset, side="right"), 1, len(centre) - 1) if len(centre) > 1 else np.zeros(len(offset), int)
+    before = np.maximum(after - 1, 0)
+    span = centre[after] - centre[before]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        weight = np.where(span > 0, (offset - centre[before]) / span, 0.0)
+    shape = np.shape(times)
+    return order[before].reshape(shape), order[after].reshape(shape), np.clip(weight, 0, 1).reshape(shape)
+
+
+def interpolate_chunks(values, before, after, weight):
+    """
+    Values of the chunks interpolated with `chunk_interpolation`. Boolean values (e.g. outlier
+    pixels): True if True in one of the chunks used (weight > 0)
+    """
+    values = np.asarray(values)
+    weight = np.reshape(weight, np.shape(weight) + (1,) * (values.ndim - 1))
+    if values.dtype == bool:
+        return values[before] | (values[after] & (weight > 0))
+    return (1 - weight) * values[before] + weight * values[after]

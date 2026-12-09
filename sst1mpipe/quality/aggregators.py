@@ -11,12 +11,12 @@ class CameraStatisticsAggregator(BaseAggregator):
     all the pixels (and channels) in a single sample, the NaN values (e.g. the outlier pixels of
     the pixel statistics) ignored.
 
-    Columns ``mean``, ``median``, ``std``, ``min`` and ``max``: one scalar per chunk, so that a
+    Columns ``mean``, ``median``, ``std``, ``min``, ``max`` and ``sum``: one scalar per chunk, so that a
     qualpipe criterion checks a camera-wide value (e.g. the median noise of the pixels) instead of
     every pixel.
     """
 
-    _COLUMNS = ("mean", "median", "std", "min", "max")
+    _COLUMNS = ("mean", "median", "std", "min", "max", "sum")
 
     def _add_result_columns(self, data, masked_elements_of_sample, results_dict):
         values = np.asarray(data, dtype=np.float64)
@@ -33,6 +33,7 @@ class CameraStatisticsAggregator(BaseAggregator):
         results_dict["std"].append(values.std())
         results_dict["min"].append(values.min())
         results_dict["max"].append(values.max())
+        results_dict["sum"].append(values.sum())
 
     def _set_result_units(self, table, unit):
         # no unit: the thresholds of the YAML config are plain numbers (in the unit of the input

@@ -65,14 +65,15 @@ from tqdm import tqdm
 from sst1mpipe.calib import ImageSaturationCorrector, R0R1Calibrator
 from sst1mpipe.io import DL1_PEDESTAL_CLEANING_GROUP, R0_EVENT_RATE_GROUP, R0_PIXEL_STATISTICS_GROUP
 from sst1mpipe.io.containers import PEDESTAL_EVENT_TYPES
-from sst1mpipe.io.monitoring_source import LastChunkCoefficients
+from sst1mpipe.io.monitoring_source import CentredChunkCoefficients
 from sst1mpipe.io.sst1m_event_source import SST1MEventSource, triggered_patches
 from sst1mpipe.monitoring import (
     CameraCoefficientsCalculator,
     ImageStatisticsCalculator,
     WaveformStatisticsCalculator,
     check_chunk_shift,
-    last_chunk_index,
+    chunk_interpolation,
+    interpolate_chunks,
     compute_event_rates,
     compute_pedestal_statistics,
     compute_pixel_statistics,
@@ -229,7 +230,7 @@ class MonitoringTool(Tool):
         # second pass: images of the pedestal events, calibrated with the coefficients of the
         # first pass, as the events by sst1mpipe-process
         coefficients = {
-            event_type: LastChunkCoefficients({
+            event_type: CentredChunkCoefficients({
                 tel_id: table for (tel_id, table_type), table in self.coefficients.items() if table_type == event_type
             })
             for event_type in {event_type for _, event_type in self.coefficients}
@@ -298,21 +299,18 @@ class MonitoringTool(Tool):
     def clean_pedestal_images(self, tel_id, event_type, statistics):
         """
         Cleaning of the pedestal images of the telescope as in sst1mpipe-process (ImageProcessor
-        cleaner, with the std of the pedestal images of the last chunk ended before the event), in
+        cleaner, with the std of the pedestal images interpolated between the chunks around the event), in
         chunks of pedestal_cleaning_chunk_size events (`~sst1mpipe.monitoring.compute_pedestal_statistics`)
         """
         cleaner = self.image_processor.clean
         rows = self.pedestal_images[tel_id, event_type]
         times = Time([time for time, _, _ in rows])
-        # the chunks follow the event order: their end times are not monotonic if the event times jump
-        end = statistics["time_end"]
-        order = np.argsort((end - end[0]).to_value(u.s), kind="stable")
-        chunks = order[last_chunk_index(end[order], times)]
+        # std of channel 0 (the images are gain selected), interpolated between the centres of the chunks
+        before, after, weight = chunk_interpolation(Time(statistics["time_start"]), Time(statistics["time_end"]), times)
+        stds = interpolate_chunks(np.asarray(statistics["std"])[:, 0], before, after, weight)
         survived, raised = [], []
-        for (_, _, image), peak_time, chunk in zip(rows, self.pedestal_peak_times[tel_id, event_type], chunks, strict=True):
+        for (_, _, image), peak_time, std in zip(rows, self.pedestal_peak_times[tel_id, event_type], stds, strict=True):
             monitoring = CameraMonitoringContainer()
-            # statistics of channel 0: the images are gain selected
-            std = np.asarray(statistics["std"][chunk])[0]
             monitoring.pixel_statistics.pedestal_image.std = std
             survived.append(np.any(cleaner(tel_id, image[0], peak_time, monitoring=monitoring)))
             raised.append(

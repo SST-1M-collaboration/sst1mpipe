@@ -188,6 +188,30 @@ MetricEvaluator:
                 - [type, "*", 200.0]
 
     # -------------------------------------------------------------------------
+    # Number of sky pedestal events of the run: at least 100 (one chunk of the
+    # pedestal statistics). A single chunk for the whole run.
+    # -------------------------------------------------------------------------
+    - Metric:
+        name: "n_sky_pedestals"
+        input_source: "/dl1/monitoring/telescope/pedestal_cleaning"
+        table_column: "n_pedestals"
+        array_element: SST
+        telescope_specific: true
+        descriptor: CameraStatisticsAggregator
+        descriptor_column: "sum"
+        CameraStatisticsAggregator:
+          chunking_type: "SizeChunking"
+          SizeChunking:
+            chunk_size: 1000000
+            allow_undersized_tables: true
+        criteria:
+          - TelescopeThresholdCriterion:
+              # qualpipe: strictly above, i.e. at least 100 events
+              threshold:
+                - [type, "*", 99.5]
+              above: true
+
+    # -------------------------------------------------------------------------
     # Cleaning of the pedestal events (as in sst1mpipe-process): fraction of the
     # pedestal events with pixels surviving the cleaning
     # -------------------------------------------------------------------------

@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 import tables
 from astropy.coordinates import AltAz
+from astropy.time import Time
 from ctapipe.io import HDF5EventSource, MonitoringSource, read_table
 from ctapipe.io.hdf5dataformat import DL1_PIXEL_STATISTICS_GROUP
 from ctapipe.io.monitoringtypes import TelescopeMonitoringType
@@ -16,6 +17,7 @@ from sst1mpipe.io import R0_PIXEL_STATISTICS_GROUP, get_dl1_info, load_dl1_sst1m
 from sst1mpipe.io.containers import PEDESTAL_EVENT_TYPES
 from sst1mpipe.io.monitoring_source import SST1MMonitoringSource, statistics_container
 from sst1mpipe.io.sst1m_event_source import SST1MEventSource
+from sst1mpipe.monitoring import chunk_interpolation, interpolate_chunks
 
 # observation of Mrk 421 by tel 22
 TEL_ID = 22
@@ -71,25 +73,22 @@ def test_fill_monitoring_container(monitoring):
             assert u.isclose(monitoring.pointing.azimuth, altaz.az, atol=0.01 * u.deg)
 
 
-def test_statistics_of_the_last_pedestal_events(monitoring):
+def test_statistics_interpolated_between_the_chunks(monitoring):
     """
-    the statistics at the time of an event are those of the last chunk of pedestal events ended
-    before it (rolling chunks: the last pedestal events), the first chunk before its end
+    the statistics at the time of an event are interpolated between the centres of the chunks of
+    pedestal events before and after it, the nearest chunk before the first centre and after the last one
     """
     waveform = read_table(monitoring, f"{R0_PIXEL_STATISTICS_GROUP}/sky_pedestal_waveform/tel_{TEL_ID:03d}")
-    assert len(waveform) > 2
+    assert len(waveform) > 1
     std = np.where(waveform["outlier_mask"], np.nan, waveform["std"])
-    chunks_used = set()
     with SST1MEventSource(INPUT_FILE) as source:
         monitoring_source = SST1MMonitoringSource(subarray=source.subarray, input_files=[monitoring])
         for event in source:
             monitoring_source.fill_monitoring_container(event)
-            ended = np.flatnonzero(waveform["time_end"] <= event.dl0.trigger.time)
-            chunk = ended[-1] if len(ended) else 0
-            chunks_used.add(chunk)
-            np.testing.assert_array_equal(event.tel[TEL_ID].monitoring.camera.pixel_statistics.pedestal_waveform.std, std[chunk])
-    # all the chunks are used
-    assert chunks_used == set(range(len(waveform)))
+            expected = interpolate_chunks(std, *chunk_interpolation(
+                Time(waveform["time_start"]), Time(waveform["time_end"]), event.dl0.trigger.time,
+            ))
+            np.testing.assert_allclose(event.tel[TEL_ID].monitoring.camera.pixel_statistics.pedestal_waveform.std, expected)
 
 
 def test_no_statistics_out_of_the_chunks(monitoring):

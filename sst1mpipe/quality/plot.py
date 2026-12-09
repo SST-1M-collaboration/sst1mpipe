@@ -33,6 +33,7 @@ PLOT_STYLE = {
     "live_fraction_min": ("live fraction", 1, (1e-1, 1), True),
     "pedestal_rate_mean": ("pedestal rate [Hz]", 1, (80, 120), False),
     "cosmic_rate_mean": ("cosmic rate [Hz]", 1, (10, 1e5), True),
+    "n_sky_pedestals": ("sky pedestals", 1, (0, 2000), False),
     "max_patch_rate_max": ("max patch rate [Hz]", 1, (50, 200), False),
     "pedestal_survival_fraction_max": ("pedestal survival [%]", 100, (0, 10), False),
     "raised_threshold_fraction_max": ("raised thresholds [%]", 100, (0, 10), False),
@@ -159,6 +160,9 @@ def _plot_pages(data, tel_ids, metrics, pdf):
 
 
 def _intervals(start, stop):
+    if len(start) == 0:
+        empty = Time([], format="unix_tai")
+        return QTable(dict(start=empty, stop=empty))
     return QTable(dict(start=Time(start), stop=Time(stop)))
 
 

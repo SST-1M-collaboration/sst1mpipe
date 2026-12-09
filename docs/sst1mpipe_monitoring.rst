@@ -42,13 +42,13 @@ events by ``sst1mpipe-process``, with the statistics of the ADC samples:
 1. **First pass:** the time of the first and of the last event of each telescope is kept, for the
    pointing table, and the mean and the std of the ADC samples of each pixel (R0 waveforms) of the
    **pedestal events** (internal triggers of the camera). The statistics of the ADC samples are then
-   computed (rolling chunks, see below), and from them the **camera calibration coefficients**
+   computed (successive chunks, see below), and from them the **camera calibration coefficients**
    (``CameraCoefficientsCalculator``).
 2. **Second pass:** the image of each pedestal event (charge of each pixel in p.e.) is calibrated as the
    events by ``sst1mpipe-process``:
 
-   * the camera calibration coefficients of the first pass at the time of the pedestal event (last chunk
-     ended before it, as given by ``SST1MMonitoringSource`` to ``sst1mpipe-process``);
+   * the camera calibration coefficients of the first pass at the time of the pedestal event (interpolated
+     between the chunks around it, as given by ``SST1MMonitoringSource`` to ``sst1mpipe-process``);
    * ``R0R1Calibrator``: DigiCam pedestal, dc to p.e., window, bad pixels;
    * ``CameraCalibrator``: integration of the waveforms, multiplied by the ``factor`` of the coefficients
      (**voltage drop correction**), the charge of the **dead pixels** and of the bad pixels interpolated
@@ -72,8 +72,8 @@ At the end of the run, the tool writes:
   and ``--SST1MEventSource.pointing_dec`` (:attr:`~sst1mpipe.io.sst1m_event_source.SST1MEventSource.pointing_ra`,
   :attr:`~sst1mpipe.io.sst1m_event_source.SST1MEventSource.pointing_dec`). The runs without target (e.g. dark runs, transitions between
   two wobbles) have no pointing table, with a warning.
-* the **statistics of the ADC samples of the pedestal events**, in rolling chunks of pedestal events
-  (``WaveformStatisticsCalculator``, the last 100 pedestal events, at each pedestal event, by default): ``mean`` and ``median`` of the baseline (mean
+* the **statistics of the ADC samples of the pedestal events**, in successive chunks of pedestal events
+  (``WaveformStatisticsCalculator``, 100 pedestal events by default): ``mean`` and ``median`` of the baseline (mean
   of the ADC samples), ``std`` the noise (mean of the std of the ADC samples, used for the voltage drop
   correction and the dead pixels), ``outlier_mask`` (dead pixels: noise below half of the median of the
   camera) and ``is_valid``.
@@ -82,10 +82,10 @@ At the end of the run, the tool writes:
   ``HDF5MonitoringSource``): ``factor`` = 1 / charge drop of the ``SiPMVoltageDropModel`` (voltage drop
   correction, ``CameraCoefficientsCalculator.voltage_drop_correction``: ``global`` with the median variance
   of the camera, ``pixelwise`` or ``none``), ``outlier_mask`` (dead pixels, ``flag_dead_pixels``),
-  ``time`` (end of the chunk: valid from its last pedestal event), ``time_start``, ``time_end``,
+  ``time`` (end of the chunk), ``time_start``, ``time_end``,
   ``is_valid``, and ``pedestal_offset`` and ``time_shift`` (0).
-* the **statistics of the images of the pedestal events**, in rolling chunks of pedestal events
-  (``ImageStatisticsCalculator``, the last 1000 pedestal events, at each pedestal event, by default): ``mean``, ``median`` and ``std`` of the charges
+* the **statistics of the images of the pedestal events**, in successive chunks of pedestal events
+  (``ImageStatisticsCalculator``, 100 pedestal events by default): ``mean``, ``median`` and ``std`` of the charges
   (p.e.). The ``std`` is the NSB noise used by the ``NSBImageCleaner`` to raise the picture threshold of
   the pixels, and the ``mean`` gives ``meanQ`` of the DL1 parameters.
 * the description of the telescope, the scheduling and observation blocks of the run and the reference
@@ -106,48 +106,40 @@ A run without pedestal events has no statistics tables (warning in the log), and
 gives no output file.
 
 
-Rolling chunks of the last pedestal events
-------------------------------------------
+Successive chunks of pedestal events, interpolated at the time of the events
+---------------------------------------------------------------------------
 
-The statistics are computed in **rolling chunks**: a chunk of ``chunk_size`` pedestal events starts every
-``chunk_shift`` pedestal events, so that consecutive chunks overlap. For each event, ``sst1mpipe-process``
-uses the **last chunk ended before the event**: the statistics of the last ``chunk_size`` pedestal events
-before it, updated every ``chunk_shift`` pedestal events. By default ``chunk_shift`` is 1: a new chunk at
-each pedestal event, so that the statistics of an event are always those of the ``chunk_size`` pedestal
-events just before it (100 for the ADC samples, 1000 for the images). For example, with ``chunk_size`` 4
-and ``chunk_shift`` 1:
+The statistics are computed in **successive chunks** of ``chunk_size`` pedestal events (``chunk_shift`` =
+``chunk_size`` = 100, about 1 s of pedestal events at 100 Hz), for the ADC samples and for the images. At
+the time of an event, ``sst1mpipe-process`` (``SST1MMonitoringSource``) and the pedestal cleaning of the
+monitoring **interpolate linearly between the centres of the chunks before and after the event**
+(``sst1mpipe.monitoring.chunk_interpolation``): the statistics of the pedestal events around it, as a chunk
+centred on the event. For example, with ``chunk_size`` 4:
 
 .. code-block:: text
 
-    pedestal events   p0  p1  p2  p3  p4  p5  p6  p7
-    chunk 0           [p0 ........... p3]
-    chunk 1               [p1 ........... p4]
-    chunk 2                   [p2 ........... p5]
-    chunk 3                       [p3 ........... p6]
-    chunk 4                           [p4 ........... p7]
+    pedestal events   p0  p1  p2  p3  p4  p5  p6  p7  p8  p9
+    chunk 0           [p0 ....... p3]                          centre c0
+    chunk 1                           [p4 ....... p7]          centre c1
+    chunk 2                                   [p6 ....... p9]  centre c2 (last chunk, overlapping)
 
-    event between p3 and p4  ->  chunk 0  (p0-p3)
-    event between p4 and p5  ->  chunk 1  (p1-p4)
-    event between p6 and p7  ->  chunk 3  (p3-p6)
-    event after p7           ->  chunk 4  (p4-p7)
+    event before c0           ->  chunk 0
+    event between c0 and c1   ->  (1 - w) chunk 0 + w chunk 1, w = (t - c0) / (c1 - c0)
+    event after c2            ->  chunk 2
 
-With ``chunk_shift`` 2, there would be the chunks 0, 2 and 4 only: the events between p5 and p7 would
-use chunk 2 (p2-p5).
-
-* The events before the end of the first chunk (the first ``chunk_size`` pedestal events of the run) use
-  the first chunk: there are not yet ``chunk_size`` pedestal events before them.
-* The last chunk always ends at the last pedestal event of the run (``last_chunk_policy`` ``overlap``),
-  and is not repeated if the last rolling chunk already ends there.
+* The camera calibration coefficients are interpolated in the same way, between the valid chunks only; a
+  pixel is an outlier (dead pixel) if it is one in one of the two chunks used.
+* The last chunk always ends at the last pedestal event of the run (``last_chunk_policy`` ``overlap``): it
+  overlaps the previous chunk to have ``chunk_size`` pedestal events.
 * The events before the first pedestal event or after the last one, by more than
   ``SST1MMonitoringSource.timestamp_tolerance`` (1 s), have no statistics and are skipped by
   ``sst1mpipe-process``.
 * A run with less pedestal events than ``chunk_size`` has a single chunk of all its pedestal events
-  (``allow_undersized_tables``).
+  (``allow_undersized_tables``), with less precise statistics; the data quality requires at least 100 sky
+  pedestal events in the run (``n_sky_pedestals``).
 
-A run of n pedestal events has n - ``chunk_size`` + 1 chunks: with about 100 pedestal events per second,
-a run of 40 s has about 4000 pedestal events, about 3900 chunks of ADC samples (the last second of
-pedestal events) and 3000 chunks of images (the last 10 s). A larger ``chunk_shift`` gives less rows in
-the monitoring and DL1 files, but updates the statistics less often.
+Rolling chunks (``chunk_shift`` 1, a chunk at each pedestal event) give the same statistics, but cost one
+chunk per pedestal event: the statistics of a run of 1153 pedestal events took 69 s instead of 22.5 s.
 
 For each chunk, as in the ``ctapipe-calculate-pixel-statistics`` tool (ctapipe
 ``PixelStatisticsCalculator``, ``sst1mpipe.monitoring``):
@@ -158,9 +150,8 @@ For each chunk, as in the ``ctapipe-calculate-pixel-statistics`` tool (ctapipe
 * the chunk is not valid (``is_valid``) if more than ``faulty_pixels_fraction`` (10 %) of its pixels are
   outliers.
 
-Unlike the ``ctapipe-calculate-pixel-statistics`` tool, whose first pass ignores ``chunk_shift``, all the
-chunks are rolling, and the chunk of an event is the last one ended before it, not the last one started
-before it (which would contain the pedestal events after the event).
+Unlike the ctapipe ``HDF5MonitoringSource``, which takes the last chunk started before the event, the
+statistics of an event are interpolated between the chunks around it.
 
 The main settings, in ``sst1mpipe_monitoring_config.json``:
 

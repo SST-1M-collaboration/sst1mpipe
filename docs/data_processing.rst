@@ -79,8 +79,8 @@ when this is above ``picture_threshold_pe``.
    :end-before: "DataWriter"
    :dedent: 4
 
-**Rolling chunks of the monitoring** (``sst1mpipe_monitoring_config.json``): statistics of the last 100
-pedestal events, updated at each pedestal event (see :ref:`sst1mpipe_monitoring`).
+**Chunks of the monitoring** (``sst1mpipe_monitoring_config.json``): statistics of successive chunks of
+100 pedestal events, interpolated at the time of the events (see :ref:`sst1mpipe_monitoring`).
 
 .. literalinclude:: ../sst1mpipe/resources/config/sst1mpipe_monitoring_config.json
    :language: json
@@ -140,8 +140,8 @@ The raw data file is read twice (the images of the pedestal events are calibrate
 ``sst1mpipe-process``, with the camera calibration coefficients of the first pass), and the monitoring file
 contains the pointing of the telescope, the statistics of the ADC samples of the pedestal events (baseline
 and noise), the camera calibration coefficients computed from them (voltage drop correction and dead
-pixels) and the statistics of their images (NSB noise, for the ``NSBImageCleaner``), in rolling chunks of
-the last pedestal events. What the tool does, its settings and the content of the monitoring file are described
+pixels) and the statistics of their images (NSB noise, for the ``NSBImageCleaner``), in successive chunks
+of 100 pedestal events. What the tool does, its settings and the content of the monitoring file are described
 in :ref:`sst1mpipe_monitoring`.
 
 Data quality of the run (optional): ``sst1mpipe-data-quality``
@@ -209,10 +209,9 @@ monitoring containers of each event with the monitoring data at its time, before
 * the statistics of the images of the pedestal events (``pixel_statistics.pedestal_image``), used by the
   ``NSBImageCleaner``
 
-The statistics of an event are those of the last chunk of pedestal events ended before it: with the
-rolling chunks of ``sst1mpipe-monitoring``, the statistics of the last 100 (ADC samples) and 1000
-(images) pedestal events before the event, updated at each pedestal event. The events before
-the end of the first chunk use the first chunk. The events out of the time range of the chunks, by more
+The statistics of an event are interpolated linearly between the centres of the chunks of pedestal
+events before and after it (successive chunks of 100 pedestal events of ``sst1mpipe-monitoring``), the
+nearest chunk before the first centre and after the last one. The events out of the time range of the chunks, by more
 than ``--SST1MMonitoringSource.timestamp_tolerance`` (1 s), or out of the pointing table, have no
 monitoring data and cannot be calibrated: they are skipped, and
 their number is given in the log. The pedestal events are calibrated and cleaned but not written:

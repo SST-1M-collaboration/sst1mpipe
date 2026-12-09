@@ -21,7 +21,7 @@ from sst1mpipe.io import R0_PIXEL_STATISTICS_GROUP, load_config
 from sst1mpipe.io.containers import PEDESTAL_EVENT_TYPES, CameraEventType
 from sst1mpipe.io.monitoring_source import SST1MMonitoringSource
 from sst1mpipe.io.sst1m_event_source import SST1MEventSource
-from sst1mpipe.monitoring import CameraCoefficientsCalculator, PedestalWaveformAggregator, last_chunk_index
+from sst1mpipe.monitoring import CameraCoefficientsCalculator, PedestalWaveformAggregator, chunk_interpolation, interpolate_chunks
 from sst1mpipe.resources import DATA_CONFIG_FILE, MONITORING_CONFIG_FILE, RTA_CONFIG_FILE
 from sst1mpipe.scripts.sst1mpipe_monitoring_tool import MonitoringTool
 
@@ -257,17 +257,16 @@ def test_dark_run(tmp_path):
         assert f"{R0_PIXEL_STATISTICS_GROUP}/sky_pedestal_waveform" not in h5
     waveform = read_table(output, f"{R0_PIXEL_STATISTICS_GROUP}/dark_pedestal_waveform/tel_{TEL_ID:03d}")
     image = read_table(output, f"{DL1_PIXEL_STATISTICS_GROUP}/dark_pedestal_image/tel_{TEL_ID:03d}")
-    # 225 pedestal events: rolling chunks of the 100 last pedestal events at each pedestal event
-    # (126 chunks from the events 0-99 to 125-224, the last chunk ending at the last pedestal
-    # event), a single chunk of images
-    assert len(waveform) == 126 and len(image) == 1
+    # 225 pedestal events: successive chunks of 100 pedestal events (0-99, 100-199), the last one
+    # overlapping the previous one to have 100 events (125-224), for the waveforms and the images
+    assert len(waveform) == 3 and len(image) == 3
     assert np.all(waveform["n_events"] == 100)
     with SST1MEventSource(DARK_FILE) as source:
         event_ids = np.array([e.index.event_id for e in source if e.tel[TEL_ID].r0.event_type == CameraEventType.INTERNAL])
-    starts = list(range(126))
+    starts = [0, 100, 125]
     np.testing.assert_array_equal(waveform["event_id_start"], event_ids[starts])
     np.testing.assert_array_equal(waveform["event_id_end"], event_ids[np.array(starts) + 99])
-    assert np.all(image["n_events"] == 225)
+    assert np.all(np.asarray(image["n_events"]) == 100)
     # no outlier in the dark run (the noise is low in all the pixels)
     assert not np.any(waveform["outlier_mask"]) and np.all(waveform["is_valid"])
     assert np.median(waveform["std"]) < 2.5
@@ -282,23 +281,17 @@ def test_chunk_shift_larger_than_chunks(tmp_path):
         )
 
 
-def test_last_chunk_index():
-    """the statistics at a time are those of the last chunk ended before it"""
-    # rolling chunks of 4 pedestal events every 2 pedestal events, pedestal events every second
-    start = Time("2026-01-20T22:00:00", scale="tai")
-    time_end = start + np.array([3, 5, 7, 9]) * u.s
-    seconds = np.array([-1, 0, 2.9, 3, 4.5, 5, 6.99, 8, 9, 20])
-    # before the end of the first chunk: the first chunk; at the end of a chunk: that chunk
-    expected = [0, 0, 0, 0, 0, 1, 1, 2, 3, 3]
-    assert last_chunk_index(time_end, start + seconds * u.s).tolist() == expected
-    # the times in another time scale (UTC) than the chunks (TAI)
-    assert last_chunk_index(time_end, (start + seconds * u.s).utc).tolist() == expected
-    # a scalar time
-    assert last_chunk_index(time_end, start + 5.5 * u.s) == 1
-    # the chunks must be sorted by their end
-    with pytest.raises(ValueError, match="increasing order"):
-        last_chunk_index(time_end[::-1], start)
-
+def test_chunk_interpolation():
+    # chunks of 1 s starting every second: centres at 0.5, 1.5, 2.5 s
+    start = Time("2026-01-20T22:00:00") + np.arange(3) * u.s
+    before, after, weight = chunk_interpolation(start, start + 1 * u.s, start[0] + np.array([0, 1.0, 2.0, 3.5]) * u.s)
+    values = np.array([10.0, 20.0, 30.0])
+    np.testing.assert_allclose(interpolate_chunks(values, before, after, weight), [10, 15, 25, 30])
+    # times in another scale, a single chunk, boolean values
+    before, after, weight = chunk_interpolation(start, start + 1 * u.s, (start[0] + 1 * u.s).utc)
+    assert interpolate_chunks(values, before, after, weight) == 15
+    assert interpolate_chunks(np.array([False, True, False]), before, after, weight)
+    np.testing.assert_allclose(interpolate_chunks(values[:1], *chunk_interpolation(start[:1], start[:1] + 1 * u.s, start)), 10)
 
 def test_output_required():
     """the output file is given by the user: the config has no default"""

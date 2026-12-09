@@ -13,7 +13,7 @@ from sst1mpipe.quality import CameraStatisticsAggregator, good_time_intervals, i
 from sst1mpipe.scripts.sst1mpipe_data_quality_tool import DEFAULT_CONFIG_FILE, DataQualityTool  # noqa: E402
 
 TEL_ID = 21
-METRICS = ("pedestal_image_std_median", "voltage_drop_factor_mean", "nsb_rate_median", "live_fraction_min", "cosmic_rate_mean", "pedestal_rate_mean", "pedestal_survival_fraction_max", "raised_threshold_fraction_max", "outlier_pixels_percentage", "pointing_altitude_min", "moon_separation_min", "max_patch_rate_max", "sun_altitude_max")
+METRICS = ("pedestal_image_std_median", "voltage_drop_factor_mean", "nsb_rate_median", "live_fraction_min", "cosmic_rate_mean", "pedestal_rate_mean", "pedestal_survival_fraction_max", "raised_threshold_fraction_max", "outlier_pixels_percentage", "pointing_altitude_min", "moon_separation_min", "max_patch_rate_max", "sun_altitude_max", "n_sky_pedestals")
 
 
 def run_data_quality(monitoring_file, output, *args, config=DEFAULT_CONFIG_FILE):
@@ -23,18 +23,29 @@ def run_data_quality(monitoring_file, output, *args, config=DEFAULT_CONFIG_FILE)
 
 
 def test_default_config(observation_monitoring, tmp_path):
-    """the metrics of the default config pass on the monitoring file of a good observation run"""
+    """
+    the metrics of the default config pass on the monitoring file of a good observation run, but
+    the number of sky pedestal events (40 in the truncated test run, at least 100 required)
+    """
     output = tmp_path / "run.quality.h5"
-    tool = run_data_quality(observation_monitoring[TEL_ID], output, "--fail-on-bad-quality")
+    tool = run_data_quality(observation_monitoring[TEL_ID], output)
     assert {metric for metric, _ in tool.summary} == set(METRICS)
     for metric in METRICS:
         table = read_table(output, f"/dl1/monitoring/telescope/quality/{metric}/tel_{TEL_ID:03d}")
         assert len(table) > 0
-        assert np.all(table["overall_pass"])
+        assert np.all(table["overall_pass"]) == (metric != "n_sky_pedestals")
+    pedestals = read_table(output, f"/dl1/monitoring/telescope/quality/n_sky_pedestals/tel_{TEL_ID:03d}")
+    assert len(pedestals) == 1 and pedestals["sum"][0] == 40
     # the pointing altitude is compared in deg
     altitude = read_table(output, f"/dl1/monitoring/telescope/quality/pointing_altitude_min/tel_{TEL_ID:03d}")["min"]
     assert np.all((altitude > 40) & (altitude < 90))
-    # all the chunks pass: one GTI from the first to the last chunk, with the live fraction
+    # too few sky pedestal events: no good time interval in the run
+    assert len(read_table(output, f"/dl1/monitoring/telescope/quality/gti/tel_{TEL_ID:03d}")) == 0
+    # with at least 10 sky pedestal events required: one GTI from the first to the last chunk
+    config = tmp_path / "config.yaml"
+    config.write_text(DEFAULT_CONFIG_FILE.read_text().replace('[type, "*", 99.5]', '[type, "*", 9.5]'))
+    output = tmp_path / "short_run.quality.h5"
+    run_data_quality(observation_monitoring[TEL_ID], output, "--fail-on-bad-quality", config=config)
     gti = read_table(output, f"/dl1/monitoring/telescope/quality/gti/tel_{TEL_ID:03d}")
     assert len(gti) == 1 and gti["stop"][0] > gti["start"][0]
     assert 0 < gti["live_fraction"][0] <= 1

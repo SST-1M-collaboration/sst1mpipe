@@ -11,7 +11,8 @@ from .pixel_statistics import (
     WaveformStatisticsCalculator,
     check_chunk_shift,
     compute_pixel_statistics,
-    last_chunk_index,
+    chunk_interpolation,
+    interpolate_chunks,
 )
 
 __all__ = [
@@ -23,6 +24,7 @@ __all__ = [
     "compute_event_rates",
     "compute_pedestal_statistics",
     "compute_pixel_statistics",
-    "last_chunk_index",
+    "chunk_interpolation",
+    "interpolate_chunks",
     "VOLTAGE_DROP_CORRECTIONS",
 ]

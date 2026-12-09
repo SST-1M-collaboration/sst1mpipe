@@ -97,7 +97,7 @@
       "chunking_type": "SizeChunking",
       "SizeChunking": {
         "chunk_size": 100,
-        "chunk_shift": 1,
+        "chunk_shift": 100,
         "last_chunk_policy": "overlap",
         "allow_undersized_tables": true
       },
@@ -117,8 +117,8 @@
     "PlainAggregator": {
       "chunking_type": "SizeChunking",
       "SizeChunking": {
-        "chunk_size": 1000,
-        "chunk_shift": 1,
+        "chunk_size": 100,
+        "chunk_shift": 100,
         "last_chunk_policy": "overlap",
         "allow_undersized_tables": true
       },
