@@ -116,4 +116,6 @@ def test_plot(observation_monitoring, tmp_path):
     plot = tmp_path / "b.png"
     run_data_quality(file_b, tmp_path / "b.quality.h5", f"--plot={plot}",
                      f"--DataQualityTool.stereo_quality_files={[str(tmp_path / 'a.quality.h5')]}")
-    assert plot.stat().st_size > 0
+    # 12 metrics: 3 pages of 4 metrics, and the page of the good time intervals
+    for name in ("b_1.png", "b_2.png", "b_3.png", "b_gti.png"):
+        assert (tmp_path / name).stat().st_size > 0

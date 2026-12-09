@@ -133,8 +133,8 @@ class DataQualityTool(MetricEvaluator):
         self.write_good_time_intervals()
         self.summary = self.quality_summary()
         if self.plot is not None:
-            plot_quality([self.output_path, *self.stereo_quality_files], [m["Metric"] for m in self.metrics], self.plot)
-            self.log.info("Metrics plotted in %s", self.plot)
+            paths = plot_quality([self.output_path, *self.stereo_quality_files], [m["Metric"] for m in self.metrics], self.plot)
+            self.log.info("Metrics plotted in %s", ", ".join(map(str, paths)))
         failed = []
         for (metric, element), (n_passed, n_chunks) in self.summary.items():
             if n_passed < n_chunks:

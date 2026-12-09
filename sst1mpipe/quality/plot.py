@@ -1,8 +1,15 @@
 """
-Plot of the data quality metrics as a function of time (``sst1mpipe-data-quality --plot``): the value
-of each metric of each chunk, the accepted range of the YAML config, the failed chunks and the good
-time intervals, from the output files of sst1mpipe-data-quality (e.g. all the runs of a night).
+Plots of the data quality metrics as a function of time (``sst1mpipe-data-quality --plot``), from the
+output files of sst1mpipe-data-quality (e.g. all the runs of a night):
+
+- pages of at most `MAX_METRICS_PER_PAGE` metrics: for each metric, the value of each chunk with the
+  accepted range of the YAML config (dashed limits and band) and the failed chunks, and below it a thin
+  panel with the chunks passing the criteria in black, one line per telescope
+- a last page with the good time intervals of each telescope in black, the observation time, the GTI
+  time and their ratio
 """
+from pathlib import Path
+
 import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 import numpy as np
@@ -14,6 +21,23 @@ __all__ = ["accepted_range", "plot_quality"]
 
 QUALITY_GROUP = "/dl1/monitoring/telescope/quality"
 TEL_COLORS = {21: "#2a78d6", 22: "#eb6834"}
+MAX_METRICS_PER_PAGE = 4
+
+#: y axis of the metrics: label with unit, factor applied to the values (and limits), limits, log scale
+PLOT_STYLE = {
+    "pedestal_image_std_median": ("pedestal std [p.e.]", 1, (0, 5), False),
+    "voltage_drop_factor_mean": ("voltage drop factor", 1, (1, 2), False),
+    "nsb_rate_median": ("NSB rate [MHz]", 1, (0, 1000), False),
+    "live_fraction_min": ("live fraction", 1, (1e-2, 1), True),
+    "pedestal_rate_mean": ("pedestal rate [Hz]", 1, (80, 120), False),
+    "cosmic_rate_mean": ("cosmic rate [Hz]", 1, (10, 1e5), True),
+    "max_patch_rate_max": ("max patch rate [Hz]", 1, (50, 200), False),
+    "pedestal_survival_fraction_max": ("pedestal survival [%]", 100, (0, 10), False),
+    "raised_threshold_fraction_max": ("raised thresholds [%]", 100, (0, 10), False),
+    "outlier_pixels_percentage": ("outlier pixels [%]", 1, (0, 15), False),
+    "pointing_altitude_min": ("pointing alt. [deg]", 1, (0, 90), False),
+    "moon_separation_min": ("Moon separation [deg]", 1, (10, 180), False),
+}
 
 
 def accepted_range(metric):
@@ -29,39 +53,111 @@ def _datetimes(time):
     return Time(time).utc.datetime
 
 
-def plot_quality(files, metrics, output):
-    """
-    Plot the metrics (``MetricEvaluator.metrics`` of the YAML config, list of ``Metric`` dicts) of the
-    quality files of sst1mpipe-data-quality as a function of time, saved in ``output``
-    """
-    fig, axes = plt.subplots(len(metrics), 1, figsize=(12, 2.1 * len(metrics)), sharex=True, squeeze=False)
-    labels = set()
+def _read(files):
+    """{tel_id: [(gti, {metric: result})]} of the quality files"""
+    data = {}
     for path in files:
         with tables.open_file(path) as h5file:
             tel_ids = [int(node._v_name[4:]) for node in h5file.get_node(f"{QUALITY_GROUP}/gti")]
+            names = [node._v_name for node in h5file.get_node(QUALITY_GROUP) if node._v_name != "gti"]
         for tel_id in tel_ids:
-            color = TEL_COLORS.get(tel_id, "gray")
-            label = f"tel {tel_id}" if tel_id not in labels else None
-            labels.add(tel_id)
             gti = read_table(path, f"{QUALITY_GROUP}/gti/tel_{tel_id:03d}")
-            for ax, metric in zip(axes[:, 0], metrics, strict=True):
-                for start, stop in zip(_datetimes(gti["start"]), _datetimes(gti["stop"]), strict=True):
-                    ax.axvspan(start, stop, color=color, alpha=0.08, lw=0)
-                result = read_table(path, f"{QUALITY_GROUP}/{metric['name']}/tel_{tel_id:03d}")
-                start, stop = _datetimes(result["time_start"]), _datetimes(result["time_end"])
-                value = np.asarray(result[metric["descriptor_column"]], dtype=float)
-                failed = ~np.asarray(result["overall_pass"], dtype=bool)
-                ax.hlines(value, start, stop, color=color, lw=2, label=label)
-                ax.plot(start[failed], value[failed], "x", color="red", ms=6)
-    for ax, metric in zip(axes[:, 0], metrics, strict=True):
-        low, high = accepted_range(metric)
-        ax.axhspan(low if np.isfinite(low) else ax.get_ylim()[0], high if np.isfinite(high) else ax.get_ylim()[1],
-                   color="green", alpha=0.12, lw=0)
-        ax.set_title(f"{metric['name']} ({metric['table_column']}): accepted [{low:g}, {high:g}]", fontsize=9, loc="left")
-        ax.set_ylabel(metric["descriptor_column"], fontsize=8)
-    axes[0, 0].legend(fontsize=8, loc="upper right")
-    axes[-1, 0].xaxis.set_major_formatter(mdates.DateFormatter("%H:%M"))
-    axes[-1, 0].set_xlabel("time (UTC). Green band: accepted range, red x: failed chunk, shading: good time intervals")
-    fig.tight_layout()
-    fig.savefig(output, dpi=110)
+            results = {name: read_table(path, f"{QUALITY_GROUP}/{name}/tel_{tel_id:03d}") for name in names}
+            data.setdefault(tel_id, []).append((gti, results))
+    return data
+
+
+def _duration(seconds):
+    return f"{seconds:.1f} s" if seconds < 120 else f"{seconds / 60:.1f} min"
+
+
+def _validity_axis(ax, tel_ids):
+    ax.set_ylim(-0.5, len(tel_ids) - 0.5)
+    ax.set_yticks(range(len(tel_ids)), [f"tel {tel_id}" for tel_id in tel_ids], fontsize=7)
+    ax.tick_params(axis="y", length=0)
+
+
+def _finish(fig, axes, path):
+    axes[-1].xaxis.set_major_formatter(mdates.DateFormatter("%H:%M"))
+    axes[-1].set_xlabel("time [UTC]")
+    fig.align_ylabels(axes)
+    fig.savefig(path, dpi=110, bbox_inches="tight")
     plt.close(fig)
+
+
+def plot_quality(files, metrics, output):
+    """
+    Plot the metrics (``MetricEvaluator.metrics`` of the YAML config, list of ``Metric`` dicts) of the
+    quality files of sst1mpipe-data-quality as a function of time, in ``<output stem>_<page><suffix>``
+    (at most `MAX_METRICS_PER_PAGE` metrics per page) and ``<output stem>_gti<suffix>``
+
+    Returns
+    -------
+    list of pathlib.Path
+        the saved figures
+    """
+    output = Path(output)
+    data = _read(files)
+    tel_ids = sorted(data)
+    paths = []
+    pages = [metrics[i:i + MAX_METRICS_PER_PAGE] for i in range(0, len(metrics), MAX_METRICS_PER_PAGE)]
+    for number, page in enumerate(pages, start=1):
+        ratios = [r for _ in page for r in (4, 0.25 * len(tel_ids))]
+        fig, axes = plt.subplots(len(ratios), 1, figsize=(12, 0.9 * sum(ratios)), sharex=True,
+                                 gridspec_kw=dict(height_ratios=ratios, hspace=0))
+        for metric, ax, valid_ax in zip(page, axes[::2], axes[1::2], strict=True):
+            name = metric["name"]
+            ylabel, factor, ylim, log = PLOT_STYLE.get(name, (name, 1, None, False))
+            if log:
+                ax.set_yscale("log")
+            low, high = (factor * limit for limit in accepted_range(metric))
+            for row, tel_id in enumerate(tel_ids):
+                color = TEL_COLORS.get(tel_id, "gray")
+                for _, results in data[tel_id]:
+                    result = results[name]
+                    start, stop = _datetimes(result["time_start"]), _datetimes(result["time_end"])
+                    value = factor * np.asarray(result[metric["descriptor_column"]], dtype=float)
+                    if ylim is not None:
+                        # values out of the axis drawn on its edge
+                        value = np.clip(value, *ylim)
+                    passed = np.asarray(result["overall_pass"], dtype=bool)
+                    ax.hlines(value, start, stop, color=color, lw=2)
+                    ax.plot(start[~passed], value[~passed], "x", color="red", ms=5)
+                    valid_ax.hlines(np.full(passed.sum(), row), start[passed], stop[passed], color="black", lw=4)
+            if ylim is not None:
+                ax.set_ylim(*ylim)
+            bottom, top = ax.get_ylim()
+            ax.axhspan(max(low, bottom), min(high, top), color="tab:blue", alpha=0.1, lw=0)
+            for limit in (low, high):
+                if bottom <= limit <= top:
+                    ax.axhline(limit, color="tab:blue", ls="--", lw=1)
+            ax.set_ylabel(ylabel, fontsize=8)
+            ax.tick_params(axis="y", labelsize=7)
+            _validity_axis(valid_ax, tel_ids)
+        for tel_id in tel_ids:
+            axes[0].plot([], [], color=TEL_COLORS.get(tel_id, "gray"), lw=2, label=f"tel {tel_id}")
+        axes[0].plot([], [], "x", color="red", label="failed chunk")
+        axes[0].legend(fontsize=7, loc="upper right", ncol=len(tel_ids) + 1)
+        path = output.with_name(f"{output.stem}_{number}{output.suffix}")
+        _finish(fig, axes, path)
+        paths.append(path)
+
+    fig, ax = plt.subplots(figsize=(12, 0.9 + 0.5 * len(tel_ids)))
+    lines = []
+    for row, tel_id in enumerate(tel_ids):
+        observation = good = 0.0
+        for gti, results in data[tel_id]:
+            chunks = [result for result in results.values() if len(result) > 0]
+            first = min(Time(result["time_start"]).min() for result in chunks)
+            last = max(Time(result["time_end"]).max() for result in chunks)
+            observation += (last - first).to_value("s")
+            good += np.sum((Time(gti["stop"]) - Time(gti["start"])).to_value("s")) if len(gti) else 0.0
+            ax.hlines(np.full(len(gti), row), _datetimes(gti["start"]), _datetimes(gti["stop"]), color="black", lw=8)
+        ratio = good / observation if observation > 0 else np.nan
+        lines.append(f"tel {tel_id}: GTI {_duration(good)} / observation {_duration(observation)} = {ratio:.0%}")
+    _validity_axis(ax, tel_ids)
+    ax.set_title("good time intervals.  " + ".   ".join(lines), fontsize=8, loc="left")
+    path = output.with_name(f"{output.stem}_gti{output.suffix}")
+    _finish(fig, [ax], path)
+    paths.append(path)
+    return paths
