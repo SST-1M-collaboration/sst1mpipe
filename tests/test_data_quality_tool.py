@@ -1,4 +1,6 @@
 """sst1mpipe-data-quality: metrics of the monitoring files checked with the CTAO qualpipe (optional)"""
+import re
+
 import numpy as np
 import pytest
 import yaml
@@ -112,3 +114,16 @@ def test_good_time_intervals():
     assert np.allclose(gti["start"].unix_tai, [0]) and np.allclose(gti["stop"].unix_tai, [32])
     stereo = intersect_time_intervals(gti, good_time_intervals([results([5, 15], [True, True])], tolerance=0.0))
     assert np.allclose(stereo["start"].unix_tai, [5]) and np.allclose(stereo["stop"].unix_tai, [25])
+
+
+def test_plot(observation_monitoring, tmp_path):
+    """sst1mpipe-plot-data-quality: metrics of the quality files of both telescopes as a function of time"""
+    from sst1mpipe.scripts.sst1mpipe_plot_data_quality_tool import PlotDataQualityTool
+    (_, file_a), (_, file_b) = sorted(observation_monitoring.items())
+    run_data_quality(file_a, tmp_path / "a.quality.h5")
+    run_data_quality(file_b, tmp_path / "b.quality.h5")
+    plot = tmp_path / "night.pdf"
+    run_tool(PlotDataQualityTool(), argv=[f"--input-files={tmp_path / 'a.quality.h5'}", f"--output={plot}",
+                                         str(tmp_path / "b.quality.h5")], raises=True)
+    # 14 metrics: 4 pages of at most 4 metrics, and the page of the good time intervals
+    assert len(re.findall(rb"/Type /Page\b(?!s)", plot.read_bytes())) == 5
