@@ -16,7 +16,6 @@ sst1mpipe tool                           ctapipe tool                           
                                                                                     (all energies and per true energy)
 ``sst1mpipe-train-disp-reconstructor``   ``ctapipe-train-disp-reconstructor``       plots: feature importances, disp norm, sign accuracy
 ``sst1mpipe-apply-models``               ``ctapipe-apply-models``                   model of the simulated telescope for each
-                                                                                    data telescope, stereo combiner of the direction
 =======================================  =========================================  ===================================================
 
 Input: DL1 with the telescope frame parameters
@@ -64,7 +63,7 @@ Two sets of models, as in the SST-1M Crab paper:
   for the energy, the gammaness, and the disp norm and sign. They are trained on the events reconstructed
   by both telescopes (quality criterion ``stereo``) and give predictions for these events only. Still one
   model per telescope, whose predictions are combined (intensity weighted mean of the energy and the
-  gammaness, stereo direction of the paper: ``StereoDispSignClosestCombiner``). The simulations have the stereo parameters (the HillasReconstructor runs in
+  gammaness, stereo direction: ``StereoDispSignClosestCombiner``). The simulations have the stereo parameters (the HillasReconstructor runs in
   ``sst1mpipe-process``), the stereo data those of ``sst1mpipe-stereo``.
 
 After the training, the plots of the models are made in ``--plot-dir`` (by default
@@ -130,63 +129,31 @@ The models of the simulated telescopes 1 and 2 are applied to the data telescope
 Stereo direction
 ----------------
 
-The stereo direction is computed from the disp norms of the telescopes (not their sign classifier) and
-a choice of their disp signs (``sst1mpipe.stereo.StereoDispSignCombiner``): each telescope gives two
+The stereo direction can be computed from the disp norms of the telescopes (not their sign classifier)
+and a choice of their disp signs (``sst1mpipe.stereo.StereoDispSignCombiner``): each telescope gives two
 possible source positions, at its disp norm on either side of the image centroid along the major axis.
-Two combiners choose the signs:
+The combiner is chosen in the configuration of the disp reconstructor (``stereo_combiner_cls``) and is
+saved with the model. Two combiners choose the signs:
 
-- ``StereoDispSignClosestCombiner``: the SST-1M Crab paper (arXiv:2506.01733, Sec. 4.3.2, the approach of
-  MAGIC, ``stereo_reconstruction`` of sst1mpipe < 0.9): of the combinations of the signs (4 for two
-  telescopes), the one whose positions are the closest (``choose_closest_disp_signs``: smallest angular
-  distance, for more telescopes the smallest sum of the distances of the pairs). Used by the stereo disp
-  models (``sst1mpipe_train_stereo.yaml``);
-- ``StereoDispSignCrossingCombiner``: the former ``StereoMARSCombiner`` of sst1mpipe: each telescope takes
-  the sign whose position is the closest to the crossing of the major axes of the two telescopes
-  (``choose_axes_crossing_disp_signs``, two telescopes only).
+- ``StereoDispSignClosestCombiner``: of the combinations of the signs (4 for two telescopes), the one
+  whose positions are the closest (``choose_closest_disp_signs``: smallest angular distance, for more
+  telescopes the smallest sum of the distances of the pairs);
+- ``StereoDispSignCrossingCombiner``: each telescope takes the sign whose position is the closest to the
+  crossing of the major axes of the two telescopes (``choose_axes_crossing_disp_signs``, two telescopes
+  only).
 
-.. code-block:: yaml
+Their options:
 
-    DispReconstructor:
-      stereo_combiner_cls: StereoDispSignClosestCombiner
-      StereoDispSignClosestCombiner:
-        weights: intensity
-        min_telescopes: 2
+- ``weights``: weights of the telescopes in the mean of the chosen positions, as ``StereoMeanCombiner``:
+  ``none``, ``intensity`` (default), ``aspect-weighted-intensity`` or ``containment-weighted-intensity``;
+- ``min_telescopes``: events with fewer valid telescopes (passing the quality cuts of the model) get an
+  invalid stereo direction. With 1, the events with one telescope keep the sign of its classifier.
 
-The direction is the weighted mean of the positions of the chosen signs (``weights``, as
-``StereoMeanCombiner``: intensity, as the paper). Stereo events are the events with at least
-``min_telescopes`` valid telescopes, i.e. passing the quality cuts of the models (paper: both telescopes,
-intensity > 45 p.e., leakage2 < 0.7): the other ones get an invalid direction, so they are not in the
-IRFs. With ``min_telescopes: 1`` (default of ``StereoDispSignCrossingCombiner``, as the former
-``StereoMARSCombiner``) the events with one telescope are kept, with the sign of its classifier.
-
-The energy and the gammaness are combined by the ``StereoMeanCombiner`` (intensity weighted mean). The
-combiners are classes of sst1mpipe (``sst1mpipe.stereo``): the models using them are applied with the
+The chosen signs are used for the stereo direction only: the directions of the telescopes (mono DL2,
+``disp_tel_alt``, ``disp_tel_az``) keep the signs of the classifier. The combiners need the telescope
+pointing (``telescope_pointing_altitude``, ``telescope_pointing_azimuth``). The energy and the gammaness
+are combined as by the ``StereoMeanCombiner``. The models using these combiners are applied with the
 sst1mpipe tools (or any program importing ``sst1mpipe.stereo``), not with ``ctapipe-apply-models``.
-
-The combiner is saved with the disp model at its training. ``sst1mpipe-apply-models`` can apply the
-same models with another combiner, e.g. to compare the stereo directions:
-
-.. code-block:: console
-
-    sst1mpipe-apply-models -i gamma_point.dl1.h5 -o gamma_point.dl2.h5 -r models/stereo/disp_reconstructor.pkl ... \
-        --ApplyModels.disp_stereo_combiner=StereoDispSignCrossingCombiner --StereoDispSignCrossingCombiner.min_telescopes=2
-
-Differences with the random forests of sst1mpipe
-------------------------------------------------
-
-==============================================  =================================================================
-same                                            random forests and their settings, features, event selection,
-                                                number of training events, gamma/proton fraction, one model per
-                                                telescope, intensity weighted stereo mean of the energy and
-                                                gammaness, stereo direction (``StereoDispSignClosestCombiner``)
-different                                       energy trained on ln(E) (log10(E) in sst1mpipe), one feature list
-                                                for the disp norm and sign, DL2 columns and tables of ctapipe, one
-                                                file per model type (with its configuration)
-not (yet) with the ctapipe reconstructors       ``disp_vector``, misdirection model and event classes, reconstructed
-                                                energy and disp as gammaness features (by hand: apply the energy and
-                                                disp models to a separate classifier training sample)
-new                                             cross validation, training by chunks (larger samples)
-==============================================  =================================================================
 
 API
 ---

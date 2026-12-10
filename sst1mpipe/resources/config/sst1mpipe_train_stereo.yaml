@@ -48,10 +48,8 @@ TrainDispReconstructor:
       - HillasReconstructor_tel_impact_distance
       - HillasReconstructor_h_max
     MLQualityQuery:
-      quality_criteria: *stereo_cuts
-    # stereo direction of the SST-1M Crab paper (sst1mpipe.stereo.StereoDispSignClosestCombiner): the closest of
-    # the combinations of the disp signs, intensity weighted mean; stereo events: both telescopes valid
-    stereo_combiner_cls: StereoDispSignClosestCombiner
+      quality_criteria: *stereo_cuts  # same cuts as the energy: intensity, leakage, both telescopes
+    stereo_combiner_cls: StereoDispSignClosestCombiner  # disp signs of the closest positions
     StereoDispSignClosestCombiner:
-      weights: intensity
-      min_telescopes: 2
+      weights: intensity  # weights of the mean of the directions
+      min_telescopes: 2  # fewer valid telescopes: invalid stereo direction
