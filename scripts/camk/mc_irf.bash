@@ -12,7 +12,7 @@
 #    (diffuse gammas), with the benchmarks (sensitivity, resolutions)
 # 3. sst1mpipe-plot-irfs: one figure per quantity in plots/
 # Spectra of the SST-1M Crab paper: Crab Nebula of MAGIC, protons weighted to protons + helium
-# (IRF_BACKGROUND=p_he, or protons; sst1mpipe.performance.irf_tools).
+# (the defaults of the tools, sst1mpipe.irf.spectra).
 # Task n i + j: zenith angle i, mode j (n modes, IRF_MODES).
 
 #SBATCH --job-name=mc-irf
@@ -44,18 +44,18 @@ case "${IRF_CUTS}" in
 esac
 IRF="${MC_DIRECTORY}/irf/${MODELS_NAME}/${IRF_CUTS}/${MODE}/ze${ZENITH}"
 mkdir -p "${IRF}"
-echo "zenith ${ZENITH} deg, ${MODE}, ${IRF_CUTS} cuts, background ${IRF_BACKGROUND}: ${IRF}"
+echo "zenith ${ZENITH} deg, ${MODE}, ${IRF_CUTS} cuts: ${IRF}"
 
-sst1mpipe-optimize-event-selection --background "${IRF_BACKGROUND}" \
+sst1mpipe-optimize-event-selection \
   --config "${OPTIMIZE_CUTS_CONFIG}" "${CONFIGS[@]}" "${CUT_CONFIGS[@]}" \
   -g "${DL2}/gamma_point.dl2.h5" -p "${DL2}/proton_test.dl2.h5" -o "${IRF}/cuts.fits" --overwrite
 
-sst1mpipe-compute-irf --background "${IRF_BACKGROUND}" --config "${COMPUTE_IRF_CONFIG}" "${CONFIGS[@]}" --cuts "${IRF}/cuts.fits" \
+sst1mpipe-compute-irf --config "${COMPUTE_IRF_CONFIG}" "${CONFIGS[@]}" --cuts "${IRF}/cuts.fits" \
   --gamma-file "${DL2}/gamma_point.dl2.h5" --proton-file "${DL2}/proton_test.dl2.h5" \
   --do-background --spatial-selection-applied --DefaultFoVOffsetBins.fov_offset_n_bins=1 \
   --output "${IRF}/irf_point_like.fits.gz" --benchmark-output "${IRF}/benchmarks_point_like.fits.gz" --overwrite
 
-sst1mpipe-compute-irf --background "${IRF_BACKGROUND}" --config "${COMPUTE_IRF_CONFIG}" "${CONFIGS[@]}" --cuts "${IRF}/cuts.fits" \
+sst1mpipe-compute-irf --config "${COMPUTE_IRF_CONFIG}" "${CONFIGS[@]}" --cuts "${IRF}/cuts.fits" \
   --gamma-file "${DL2}/gamma_diffuse_test.dl2.h5" --proton-file "${DL2}/proton_test.dl2.h5" \
   --do-background --no-spatial-selection-applied \
   --output "${IRF}/irf_full_enclosure.fits.gz" --benchmark-output "${IRF}/benchmarks_full_enclosure.fits.gz" --overwrite
