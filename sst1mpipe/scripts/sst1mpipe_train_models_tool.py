@@ -17,6 +17,7 @@ from ctapipe.tools.train_disp_reconstructor import TrainDispReconstructor as Cta
 from ctapipe.tools.train_energy_regressor import TrainEnergyRegressor as CtapipeTrainEnergyRegressor
 from ctapipe.tools.train_particle_classifier import TrainParticleClassifier as CtapipeTrainParticleClassifier
 
+import sst1mpipe.stereo  # noqa: F401 (stereo combiners of sst1mpipe, saved with the disp models)
 from sst1mpipe.visualization import models as model_plots
 
 __all__ = ["TrainEnergyRegressor", "TrainParticleClassifier", "TrainDispReconstructor"]

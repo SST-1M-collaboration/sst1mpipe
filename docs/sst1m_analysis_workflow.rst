@@ -323,7 +323,9 @@ A joint analysis of several nights needs the index files of all their DL3 files:
 Performance and sensitivity
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The performance is in the IRFs and benchmarks of ``ctapipe-compute-irf`` (see :ref:`dl2_irfs`), and
+The performance is in the IRFs (``irf_point_like.fits.gz``, used for the DL3 and the high level
+analysis) and the benchmarks (``benchmarks_point_like.fits.gz``: energy bias and resolution, angular
+resolution, sensitivity) of ``sst1mpipe-compute-irf`` (see :ref:`dl2_irfs`), and
 the performance of the models in the figures of the training tools, see :doc:`ml_reconstruction`.
 ``sst1mpipe-plot-irfs`` makes one figure per quantity (effective area, energy bias and resolution,
 energy migration, angular resolution, cuts, background rate, sensitivity in 50 h, and with the DL2
@@ -337,8 +339,8 @@ Each ``--irf <label>=<directory>`` (``irf_point_like.fits.gz``, ``benchmarks_poi
         --dl2 stereo=dl2/stereo -o plots
 
 ``--reference <label>=<directory>`` draws IRF directories of the same format as lines: the
-published performance is in ``sst1mpipe/resources/reference`` (``ref:<directory>``, made by the
-scripts of ``scripts/reference``), with the quantities published only:
+published performance is in ``sst1mpipe/resources/reference`` (``ref:<directory>``), with the
+quantities published only:
 
 - ``crab_paper_2025/<mode>/ze<zenith>``: the SST-1M Crab paper (arXiv:2506.01733), ``tel1`` and
   ``stereo`` at ``ze30``, ``ze50`` (energy bias and resolution, angular

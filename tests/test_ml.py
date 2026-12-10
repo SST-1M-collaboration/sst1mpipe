@@ -244,14 +244,15 @@ def test_crab_paper_reference():
     """Performance of the SST-1M Crab paper in IRF directories: sensible values"""
     import astropy.units as u
 
-    from sst1mpipe.performance.irf_plots import REFERENCE_DIRECTORY, read_irf_directory
+    from sst1mpipe.io import REFERENCE_DIRECTORY, read_irf_directory
 
     stereo = read_irf_directory(REFERENCE_DIRECTORY / "crab_paper_2025" / "stereo" / "ze30")
-    assert set(stereo) == {"energy", "angular", "sensitivity"}
+    assert set(stereo) == {"benchmarks_point_like"}
+    assert set(stereo["benchmarks_point_like"]) == {"ENERGY BIAS RESOLUTION", "ANGULAR RESOLUTION", "SENSITIVITY"}
     # best sensitivity of the stereo: ~2e-12 TeV cm-2 s-1 at ~10 TeV (Fig. 11)
-    sensitivity = stereo["sensitivity"]["ENERGY_FLUX_SENSITIVITY"].to_value(u.TeV / u.cm**2 / u.s)
+    sensitivity = stereo["benchmarks_point_like"]["SENSITIVITY"]["ENERGY_FLUX_SENSITIVITY"].to_value(u.TeV / u.cm**2 / u.s)
     assert 1.5e-12 < np.nanmin(sensitivity) < 2.5e-12
-    aeff = read_irf_directory(REFERENCE_DIRECTORY / "crab_paper_2025" / "tel2" / "ze20")["aeff"]["EFFAREA"].to_value(u.m**2)
+    aeff = read_irf_directory(REFERENCE_DIRECTORY / "crab_paper_2025" / "tel2" / "ze20")["irf_point_like"]["EFFECTIVE AREA"]["EFFAREA"].to_value(u.m**2)
     assert 5e5 < np.nanmax(aeff) < 1e6
 
 
@@ -387,14 +388,14 @@ INSTRUMENT_SENSITIVITIES = {
 @pytest.mark.parametrize("name", list(INSTRUMENT_SENSITIVITIES))
 def test_instrument_sensitivities(name):
     """Sensitivity of other instruments: the points of the publications, one per reconstructed energy bin"""
-    from sst1mpipe.performance.irf_plots import REFERENCE_DIRECTORY, read_irf_directory
+    from sst1mpipe.io import REFERENCE_DIRECTORY, read_irf_directory
 
     data = read_irf_directory(REFERENCE_DIRECTORY / name)
-    assert set(data) == {"sensitivity"}
+    assert set(data) == {"benchmarks_point_like"} and set(data["benchmarks_point_like"]) == {"SENSITIVITY"}
     _, unit, points = INSTRUMENT_SENSITIVITIES[name]
     energy, expected = np.array(points).T
     energy = energy * unit
-    row = data["sensitivity"]
+    row = data["benchmarks_point_like"]["SENSITIVITY"][0]
     np.testing.assert_allclose(row["ENERGY_FLUX_SENSITIVITY"].ravel().to_value("erg cm-2 s-1"), expected, rtol=1e-6)
     assert np.all((row["ENERG_LO"].ravel() < energy) & (energy < row["ENERG_HI"].ravel()))
 
@@ -467,11 +468,12 @@ def test_dl2_dl3(models, irfs, observation_monitoring, tmp_path, with_monitoring
                                                    ("north", 60, 2.739e-13), ("south", 60, 1.697e-13)])
 def test_ctao_prod5_reference(site, zenith, minimum):
     """CTAO prod5 (DiffSens, EffectiveAreaEtrue, AngResEtrue of the ROOT files of the release): best sensitivity"""
-    from sst1mpipe.performance.irf_plots import REFERENCE_DIRECTORY, read_irf_directory
+    from sst1mpipe.io import REFERENCE_DIRECTORY, read_irf_directory
 
     data = read_irf_directory(REFERENCE_DIRECTORY / "ctao_prod5" / site / f"ze{zenith}")
-    assert set(data) == {"aeff", "angular", "sensitivity"}
-    sensitivity = data["sensitivity"]["ENERGY_FLUX_SENSITIVITY"].to_value("erg cm-2 s-1")
+    assert set(data["irf_point_like"]) == {"EFFECTIVE AREA"}
+    assert set(data["benchmarks_point_like"]) == {"ANGULAR RESOLUTION", "SENSITIVITY"}
+    sensitivity = data["benchmarks_point_like"]["SENSITIVITY"]["ENERGY_FLUX_SENSITIVITY"].to_value("erg cm-2 s-1")
     assert np.nanmin(sensitivity) == pytest.approx(minimum, rel=1e-3)
 
 
@@ -479,12 +481,12 @@ def test_cut_without_n_events():
     """the cuts of the optimization of the sensitivity have no n_events: all the bins drawn"""
     from astropy.table import QTable
 
-    from sst1mpipe.performance.irf_plots import _cut
+    from sst1mpipe.visualization.irf import get_cut_values
 
     table = QTable({"low": [1, 2] * u.TeV, "high": [2, 4] * u.TeV, "cut": [0.2, 0.1] * u.deg})
-    np.testing.assert_allclose(_cut(table)[2], [0.2, 0.1])
+    np.testing.assert_allclose(get_cut_values(table)[1], [0.2, 0.1])
     table["n_events"] = [5, 20]
-    assert np.isnan(_cut(table)[2][0]) and _cut(table)[2][1] == 0.1
+    assert np.isnan(get_cut_values(table)[1][0]) and get_cut_values(table)[1][1] == 0.1
 
 
 def test_stereo_models(dl1_files, tmp_path):
@@ -518,6 +520,13 @@ def test_stereo_models(dl1_files, tmp_path):
     assert np.any(valid)
     # only the events with the stereo parameters
     assert np.all(np.isfinite(events["HillasReconstructor_h_max"][valid]))
+
+    # stereo direction of the stereo disp model (StereoDispSignClosestCombiner): two telescopes at most
+    disp = read_table(output, "/dl2/event/subarray/geometry/disp")
+    n_telescopes = np.sum(np.asarray(disp["disp_telescopes"]), axis=1)
+    assert np.any(disp["disp_is_valid"])
+    assert np.all(n_telescopes[np.asarray(disp["disp_is_valid"], dtype=bool)] <= 2)
+
 
 def test_model_written_when_plots_fail(dl1_files, tmp_path, monkeypatch):
     """a failure of the plots is logged, the trained model is still written"""

@@ -25,4 +25,9 @@ from .io import (
     load_slow_data_bias_curve,
     load_source_catalog,
     write_dl1_info,
+    write_photon_list,
+    IRF_FILES,
+    REFERENCE_DIRECTORY,
+    read_gammaness,
+    read_irf_directory,
 )

@@ -14,6 +14,8 @@ from ctapipe.core.traits import Int, IntTelescopeParameter, List
 from ctapipe.reco import Reconstructor
 from ctapipe.tools.apply_models import ApplyModels as CtapipeApplyModels
 
+import sst1mpipe.stereo  # noqa: F401 (stereo combiners of the disp models)
+
 
 #: Reconstructor.read of ctapipe (replaced during ApplyModels.setup)
 _read_reconstructor = Reconstructor.read
