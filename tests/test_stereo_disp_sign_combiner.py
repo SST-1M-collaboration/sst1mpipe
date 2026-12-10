@@ -32,9 +32,9 @@ def test_combiner_is_available():
     assert {"StereoDispSignClosestCombiner", "StereoDispSignCrossingCombiner"} <= set(names)
     assert "StereoDispSignCombiner" not in names  # base class
     closest = StereoDispSignClosestCombiner(prefix="disp", property=GEOMETRY)
-    assert closest.weights == "intensity" and closest.min_telescopes == 2
+    assert closest.weights == "intensity"
     crossing = StereoDispSignCrossingCombiner(prefix="disp", property=GEOMETRY)
-    assert crossing.weights == "intensity" and crossing.min_telescopes == 1
+    assert crossing.weights == "intensity"
 
 
 def test_choose_closest_disp_signs():
@@ -47,9 +47,8 @@ def test_choose_closest_disp_signs():
     signs = choose_closest_disp_signs([[70, 70.5], [71, 70.05]] * alt, [[10, 10.5], [10, 10]] * az,
                                   [[71, 70.05], [70, 70.5]] * alt, [[10, 10], [10, 10.5]] * az)
     np.testing.assert_array_equal(signs, [[1, -1], [-1, 1]])
-    # three telescopes: smallest sum of the distances of the pairs
-    signs = choose_closest_disp_signs([70, 72, 70.1] * alt, [10, 10, 10] * az, [72, 70.05, 73] * alt, [10, 10, 10] * az)
-    np.testing.assert_array_equal(signs, [1, -1, 1])
+    with pytest.raises(NotImplementedError, match="only two telescopes"):
+        choose_closest_disp_signs([70, 72, 70.1] * alt, [10, 10, 10] * az, [72, 70.05, 73] * alt, [10, 10, 10] * az)
     with pytest.raises(ValueError, match="two telescopes"):
         choose_closest_disp_signs([[70]] * alt, [[10]] * az, [[71]] * alt, [[10]] * az)
 
@@ -107,10 +106,9 @@ WEIGHTS = ["none", "intensity", "aspect-weighted-intensity", "containment-weight
 
 
 @pytest.mark.parametrize("weights", WEIGHTS)
-@pytest.mark.parametrize("n_tel", [2, 3])
-def test_combiner_table(n_tel, weights):
-    """weighted mean of the closest positions; events with one telescope invalid (min_telescopes 2)"""
-    table = mono_table(n_tel=n_tel)
+def test_combiner_table(weights):
+    """weighted mean of the closest positions; events with one telescope: its direction"""
+    table = mono_table()
     stereo = StereoDispSignClosestCombiner(prefix="disp", property=GEOMETRY, weights=weights).predict_table(table)
 
     corrected = table.copy()
@@ -124,17 +122,16 @@ def test_combiner_table(n_tel, weights):
     corrected["disp_tel_alt"], corrected["disp_tel_az"] = direction(corrected, corrected["disp_tel_parameter"].quantity)
     expected = StereoMeanCombiner(prefix="disp", property=GEOMETRY, weights=weights).predict_table(corrected)
 
-    two = np.array([n_valid[e] >= 2 for e in stereo["event_id"]])
-    np.testing.assert_array_equal(stereo["disp_is_valid"], two)
+    two = np.array([n_valid[e] == 2 for e in stereo["event_id"]])
+    np.testing.assert_array_equal(stereo["disp_is_valid"], expected["disp_is_valid"])
     assert np.any(two) and not np.all(two)
     separation = angular_separation(stereo["disp_az"].quantity, stereo["disp_alt"].quantity,
                                     expected["disp_az"].quantity, expected["disp_alt"].quantity)[two]
     assert np.all(separation < 1e-6 * u.deg)
-    assert np.all(np.isnan(stereo["disp_alt"][~two]))
     # at least one sign changed
     assert np.any(corrected["disp_tel_parameter"] != table["disp_tel_parameter"])
     # the input table is not modified
-    np.testing.assert_array_equal(mono_table(n_tel=n_tel)["disp_tel_alt"], table["disp_tel_alt"])
+    np.testing.assert_array_equal(mono_table()["disp_tel_alt"], table["disp_tel_alt"])
 
 
 def test_combiner_needs_telescope_pointing():
@@ -145,10 +142,10 @@ def test_combiner_needs_telescope_pointing():
         StereoDispSignClosestCombiner(prefix="disp", property=GEOMETRY).predict_table(table)
 
 
-def test_combiner_min_telescopes():
-    """min_telescopes 1: the events with one telescope keep the direction of the classifier sign"""
+def test_combiner_one_telescope():
+    """the events with one telescope get the direction of this telescope (classifier sign)"""
     table = mono_table()
-    stereo = StereoDispSignClosestCombiner(prefix="disp", property=GEOMETRY, min_telescopes=1).predict_table(table)
+    stereo = StereoDispSignClosestCombiner(prefix="disp", property=GEOMETRY).predict_table(table)
     mean = StereoMeanCombiner(prefix="disp", property=GEOMETRY, weights="intensity").predict_table(table)
     np.testing.assert_array_equal(stereo["disp_is_valid"], mean["disp_is_valid"])
     one = np.array([np.count_nonzero((table["event_id"] == e) & table["disp_tel_is_valid"]) == 1
@@ -165,7 +162,7 @@ def test_combiner_event():
 def _check_event_loop(combiner_cls):
     table = mono_table(n_events=1)
     table["disp_tel_is_valid"] = True
-    combiner = combiner_cls(prefix="disp", property=GEOMETRY, min_telescopes=2)
+    combiner = combiner_cls(prefix="disp", property=GEOMETRY)
     expected = combiner.predict_table(table)[0]
 
     event = ArrayEventContainer()
@@ -189,10 +186,12 @@ def _check_event_loop(combiner_cls):
     for row in table:
         assert event.dl2.tel[row["tel_id"]].geometry["disp"].alt == row["disp_tel_alt"] * u.deg
 
-    # one valid telescope: invalid stereo direction
+    # one valid telescope: its direction
     event.dl2.tel[2].geometry["disp"].is_valid = False
     combiner(event)
-    assert not event.dl2.stereo.geometry["disp"].is_valid
+    stereo = event.dl2.stereo.geometry["disp"]
+    assert stereo.is_valid and stereo.telescopes == [1]
+    assert u.isclose(stereo.alt, table["disp_tel_alt"][0] * u.deg)
 
 
 def test_choose_axes_crossing_disp_signs():
@@ -208,12 +207,12 @@ def test_choose_axes_crossing_disp_signs():
     np.testing.assert_array_equal(choose_axes_crossing_disp_signs([0, 0], [0, 1], [30, 30], [0.5, -0.5]), [1, -1])
     with pytest.raises(ValueError, match="two telescopes"):
         choose_axes_crossing_disp_signs([1], [0], [0], [0.9])
-    with pytest.raises(NotImplementedError, match="more than two telescopes"):
+    with pytest.raises(NotImplementedError, match="only two telescopes"):
         choose_axes_crossing_disp_signs([1, 0, 1], [0, 2, 0], [0, 90, 0], [0.9, 1.5, 0.3])
 
 
 def test_crossing_combiner():
-    """signs of the axes crossing, events with one telescope kept"""
+    """signs of the axes crossing"""
     combiner = StereoDispSignCrossingCombiner(prefix="disp", property=GEOMETRY)
     table = mono_table()
     stereo = combiner.predict_table(table)
@@ -234,11 +233,12 @@ def test_crossing_combiner():
     assert np.all(separation < 1e-6 * u.deg)
 
 
-def test_crossing_combiner_more_than_two_telescopes():
+@pytest.mark.parametrize("combiner_cls", [StereoDispSignClosestCombiner, StereoDispSignCrossingCombiner])
+def test_combiner_more_than_two_telescopes(combiner_cls):
     table = mono_table(n_events=2, n_tel=3)
     table["disp_tel_is_valid"] = True
-    with pytest.raises(NotImplementedError):
-        StereoDispSignCrossingCombiner(prefix="disp", property=GEOMETRY).predict_table(table)
+    with pytest.raises(NotImplementedError, match="only two telescopes"):
+        combiner_cls(prefix="disp", property=GEOMETRY).predict_table(table)
 
 
 @pytest.mark.parametrize("combiner_cls", [StereoDispSignClosestCombiner, StereoDispSignCrossingCombiner])

@@ -20,7 +20,7 @@ import numpy as np
 from astropy.coordinates import angular_separation
 from astropy.table import Table
 from ctapipe.containers import ArrayEventContainer
-from ctapipe.core.traits import CaselessStrEnum, Int
+from ctapipe.core.traits import CaselessStrEnum
 from ctapipe.reco.preprocessing import telescope_to_horizontal
 from ctapipe.reco.reconstructor import ReconstructionProperty
 from ctapipe.reco.stereo_combination import StereoMeanCombiner
@@ -35,29 +35,36 @@ __all__ = [
 ]
 
 
+def _check_two_telescopes(n_telescopes):
+    if n_telescopes < 2:
+        raise ValueError(f"disp sign combination: two telescopes needed, got {n_telescopes}")
+    if n_telescopes > 2:
+        raise NotImplementedError(f"disp sign combination: only two telescopes, got {n_telescopes}")
+
+
 def choose_closest_disp_signs(alt_plus, az_plus, alt_minus, az_minus):
     """
     Disp signs of the telescopes of events: each telescope gives two
     possible source positions, at its disp norm on either side of the image centroid along the major
-    axis (signs +1 and -1). Of all the combinations of the signs of the telescopes (4 for two
-    telescopes), the one whose positions are the closest is chosen: for two telescopes the smallest
-    angular distance between the two positions, for more telescopes the smallest sum of the angular
-    distances of all the pairs.
+    axis (signs +1 and -1). Of the 4 combinations of the signs of the two telescopes, the one with the
+    smallest angular distance between the two positions is chosen.
 
     Parameters
     ----------
-    alt_plus, az_plus, alt_minus, az_minus: Quantity, shape (n_events, n_telescopes)
+    alt_plus, az_plus, alt_minus, az_minus: Quantity, shape (n_events, 2)
         positions of the telescopes of the events with the signs +1 and -1
 
     Returns
     -------
-    numpy.ndarray, shape (n_events, n_telescopes)
+    numpy.ndarray, shape (n_events, 2)
         sign (+1 or -1) of the disp of each telescope
 
     Raises
     ------
     ValueError
         less than two telescopes
+    NotImplementedError
+        more than two telescopes
     """
     alt_plus, az_plus, alt_minus, az_minus = (
         u.Quantity(x, u.rad).value for x in (alt_plus, az_plus, alt_minus, az_minus)
@@ -65,16 +72,12 @@ def choose_closest_disp_signs(alt_plus, az_plus, alt_minus, az_minus):
     if alt_plus.ndim == 1:  # one event
         one_event = (np.atleast_2d(x) * u.rad for x in (alt_plus, az_plus, alt_minus, az_minus))
         return choose_closest_disp_signs(*one_event)[0]
-    n_events, n_tel = alt_plus.shape
-    if n_tel < 2:
-        raise ValueError(f"disp sign combination: two telescopes needed, got {n_tel}")
-    combinations = np.array(list(product((1, -1), repeat=n_tel)))  # (n_combinations, n_tel)
-    distance = np.zeros((len(combinations), n_events))
+    _check_two_telescopes(alt_plus.shape[1])
+    combinations = np.array(list(product((1, -1), repeat=2)))  # (4, 2)
+    distance = np.zeros((len(combinations), len(alt_plus)))
     for c, signs in enumerate(combinations):
         alt, az = np.where(signs > 0, alt_plus, alt_minus), np.where(signs > 0, az_plus, az_minus)
-        for i in range(n_tel):
-            for j in range(i + 1, n_tel):
-                distance[c] += angular_separation(az[:, i], alt[:, i], az[:, j], alt[:, j])
+        distance[c] = angular_separation(az[:, 0], alt[:, 0], az[:, 1], alt[:, 1])
     best = np.argmin(np.nan_to_num(distance, nan=np.inf), axis=0)
     return combinations[best]
 
@@ -109,10 +112,7 @@ def choose_axes_crossing_disp_signs(fov_lon, fov_lat, psi, disp):
         more than two telescopes
     """
     fov_lon, fov_lat, psi, disp = (u.Quantity(x, u.deg).to_value(u.deg) for x in (fov_lon, fov_lat, psi, disp))
-    if len(disp) < 2:
-        raise ValueError(f"axes crossing disp signs: two telescopes needed, got {len(disp)}")
-    if len(disp) > 2:
-        raise NotImplementedError("axes crossing disp signs: more than two telescopes is not implemented")
+    _check_two_telescopes(len(disp))
 
     centroids = np.stack([fov_lon, fov_lat], axis=1)
     axes = np.stack([np.cos(np.deg2rad(psi)), np.sin(np.deg2rad(psi))], axis=1)
@@ -151,9 +151,8 @@ class StereoDispSignCombiner(StereoMeanCombiner):
     subclass chooses one of them per telescope (`_choose_signs`). The stereo direction is the weighted
     mean (``weights``) of the chosen positions.
 
-    Stereo events are the events with at least ``min_telescopes`` valid telescopes; the other ones get
-    an invalid direction. The signs are chosen for the events with at least two valid telescopes; the
-    events with one valid telescope (``min_telescopes`` 1) keep the sign of the classifier.
+    Two telescopes only: events with more valid telescopes raise ``NotImplementedError``. Events with one
+    valid telescope get the direction of this telescope (sign of its classifier).
 
     The chosen signs are used for the stereo direction only: the directions of the telescopes
     (``<prefix>_tel_alt``, ``<prefix>_tel_az``, the mono DL2) keep the signs of the classifier.
@@ -173,28 +172,23 @@ class StereoDispSignCombiner(StereoMeanCombiner):
         ),
     ).tag(config=True)
 
-    min_telescopes = Int(
-        default_value=2, min=1,
-        help="Minimum number of valid telescopes of a stereo event; the events with fewer get an invalid direction",
-    ).tag(config=True)
-
     @abstractmethod
     def _choose_signs(self, fov_lon, fov_lat, psi, disp, plus, minus):
         """
-        Chosen disp sign (+1 or -1) of each telescope of events with the same number n of valid telescopes.
+        Chosen disp sign (+1 or -1) of each telescope of events with two valid telescopes.
 
         Parameters
         ----------
-        fov_lon, fov_lat, psi: Quantity, shape (n_events, n)
+        fov_lon, fov_lat, psi: Quantity, shape (n_events, 2)
             Hillas parameters in the telescope frame
-        disp: Quantity, shape (n_events, n)
+        disp: Quantity, shape (n_events, 2)
             predicted (signed) disp
         plus, minus: tuple of Quantity
-            (alt, az) of the positions with the signs +1 and -1, shape (n_events, n)
+            (alt, az) of the positions with the signs +1 and -1, shape (n_events, 2)
 
         Returns
         -------
-        numpy.ndarray, shape (n_events, n)
+        numpy.ndarray, shape (n_events, 2)
             sign (+1 or -1) of the disp of each telescope
         """
 
@@ -202,16 +196,7 @@ class StereoDispSignCombiner(StereoMeanCombiner):
         # the combiner is also used for the energy and the particle type: the mean of StereoMeanCombiner
         if self.property is not ReconstructionProperty.GEOMETRY:
             return super().predict_table(mono_predictions)
-        table = self._correct_disp_signs(mono_predictions)
-        stereo = super().predict_table(table)
-        valid = np.asarray(table[f"{self.prefix}_tel_is_valid"], dtype=bool)
-        index = np.asarray(get_subarray_index(table)[3], dtype=np.int64)
-        n_valid = np.bincount(index[valid], minlength=len(stereo))
-        too_few = n_valid < self.min_telescopes
-        for name in (f"{self.prefix}_alt", f"{self.prefix}_az", f"{self.prefix}_ang_distance_uncert"):
-            stereo[name][too_few] = np.nan
-        stereo[f"{self.prefix}_is_valid"] = np.asarray(stereo[f"{self.prefix}_is_valid"], dtype=bool) & ~too_few
-        return stereo
+        return super().predict_table(self._correct_disp_signs(mono_predictions))
 
     def _correct_disp_signs(self, mono_predictions):
         """Copy of the table with the directions of the telescopes of the stereo events at the chosen signs"""
@@ -223,8 +208,10 @@ class StereoDispSignCombiner(StereoMeanCombiner):
         valid = np.asarray(table[f"{prefix}_is_valid"], dtype=bool)
         index = np.asarray(get_subarray_index(table)[3], dtype=np.int64)
         n_valid = np.bincount(index[valid], minlength=index.max() + 1 if len(index) else 0)
-        # signs need two telescopes; events below min_telescopes are invalidated anyway
-        rows = np.flatnonzero(valid & (n_valid[index] >= max(2, self.min_telescopes)))
+        _check_two_telescopes(max(2, n_valid.max(initial=0)))
+        # rows of the events with two valid telescopes, the two rows of an event together
+        rows = np.flatnonzero(valid & (n_valid[index] == 2))
+        rows = rows[np.argsort(index[rows], kind="stable")]
         if len(rows) == 0:
             return table
 
@@ -233,20 +220,14 @@ class StereoDispSignCombiner(StereoMeanCombiner):
         fov_lon, fov_lat, psi = (table[f"hillas_{name}"].quantity[rows] for name in ("fov_lon", "fov_lat", "psi"))
         disp = table[f"{prefix}_parameter"].quantity[rows]
         plus, minus = _compute_sign_positions(fov_lon, fov_lat, psi, np.abs(disp), tel_alt, tel_az)
-        signs = np.ones(len(rows), dtype=int)
-        # _choose_signs needs (n_events, n_telescopes) arrays: one call per number of telescopes
-        multiplicity = n_valid[index[rows]]
-        for n_tel in np.unique(multiplicity):
-            selected = np.flatnonzero(multiplicity == n_tel)
-            order = selected[np.argsort(index[rows][selected], kind="stable")]
 
-            def grouped(values, order=order, n_tel=n_tel):
-                return values[order].reshape(-1, n_tel)
+        def pairs(values):
+            return values.reshape(-1, 2)
 
-            signs[order] = self._choose_signs(
-                grouped(fov_lon), grouped(fov_lat), grouped(psi), grouped(disp),
-                (grouped(plus[0]), grouped(plus[1])), (grouped(minus[0]), grouped(minus[1])),
-            ).ravel()
+        signs = self._choose_signs(
+            pairs(fov_lon), pairs(fov_lat), pairs(psi), pairs(disp),
+            (pairs(plus[0]), pairs(plus[1])), (pairs(minus[0]), pairs(minus[1])),
+        ).ravel()
         alt = np.where(signs > 0, plus[0].to_value(u.deg), minus[0].to_value(u.deg)) * u.deg
         az = np.where(signs > 0, plus[1].to_value(u.deg), minus[1].to_value(u.deg)) * u.deg
         table[f"{prefix}_alt"][rows] = alt.to_value(table[f"{prefix}_alt"].unit or u.deg)
@@ -259,9 +240,9 @@ class StereoDispSignCombiner(StereoMeanCombiner):
             tel_id for tel_id, dl2 in event.dl2.tel.items()
             if self.prefix in dl2.geometry and self.prefix in dl2.disp and dl2.geometry[self.prefix].is_valid
         ]
-        if len(tel_ids) < max(2, self.min_telescopes):
+        _check_two_telescopes(max(2, len(tel_ids)))
+        if len(tel_ids) < 2:
             super()._combine_altaz(event)
-            self._invalidate_too_few(event, len(tel_ids))
             return
 
         def row(values):
@@ -287,14 +268,6 @@ class StereoDispSignCombiner(StereoMeanCombiner):
             for geometry, (alt, az) in zip(geometries, predicted, strict=True):
                 geometry.alt, geometry.az = alt, az
 
-    def _invalidate_too_few(self, event, n_telescopes):
-        """invalid stereo direction for less than ``min_telescopes`` valid telescopes"""
-        if n_telescopes < self.min_telescopes:
-            geometry = event.dl2.stereo.geometry[self.prefix]
-            geometry.alt, geometry.az = np.nan * u.deg, np.nan * u.deg
-            geometry.ang_distance_uncert = np.nan * u.deg
-            geometry.is_valid = False
-
 
 class StereoDispSignClosestCombiner(StereoDispSignCombiner):
     """
@@ -309,15 +282,8 @@ class StereoDispSignClosestCombiner(StereoDispSignCombiner):
 class StereoDispSignCrossingCombiner(StereoDispSignCombiner):
     """
     Each telescope takes the disp sign whose position is the closest to the crossing of the major axes
-    of the two telescopes (`choose_axes_crossing_disp_signs`; two telescopes only, ``NotImplementedError``
-    for more). By default the events with one valid telescope are kept with the sign of its classifier
-    (``min_telescopes`` 1). See `StereoDispSignCombiner`.
+    of the two telescopes (`choose_axes_crossing_disp_signs`). See `StereoDispSignCombiner`.
     """
-
-    min_telescopes = Int(
-        default_value=1, min=1,
-        help="Minimum number of valid telescopes of a stereo event, see StereoDispSignCombiner",
-    ).tag(config=True)
 
     def _choose_signs(self, fov_lon, fov_lat, psi, disp, plus, minus):
         return np.array([

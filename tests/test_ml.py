@@ -445,11 +445,11 @@ def test_stereo_models(dl1_files, tmp_path):
     # only the events with the stereo parameters
     assert np.all(np.isfinite(events["HillasReconstructor_h_max"][valid]))
 
-    # stereo direction of the stereo disp model (StereoDispSignClosestCombiner, min_telescopes 2): both telescopes
+    # stereo direction of the stereo disp model (StereoDispSignClosestCombiner): two telescopes at most
     disp = read_table(output, "/dl2/event/subarray/geometry/disp")
     n_telescopes = np.sum(np.asarray(disp["disp_telescopes"]), axis=1)
     assert np.any(disp["disp_is_valid"])
-    assert np.all(n_telescopes[np.asarray(disp["disp_is_valid"], dtype=bool)] == 2)
+    assert np.all(n_telescopes[np.asarray(disp["disp_is_valid"], dtype=bool)] <= 2)
 
 
 def test_model_written_when_plots_fail(dl1_files, tmp_path, monkeypatch):

@@ -136,18 +136,15 @@ The combiner is chosen in the configuration of the disp reconstructor (``stereo_
 saved with the model. Two combiners choose the signs:
 
 - ``StereoDispSignClosestCombiner``: of the combinations of the signs (4 for two telescopes), the one
-  whose positions are the closest (``choose_closest_disp_signs``: smallest angular distance, for more
-  telescopes the smallest sum of the distances of the pairs);
+  whose positions are the closest (``choose_closest_disp_signs``: smallest angular distance);
 - ``StereoDispSignCrossingCombiner``: each telescope takes the sign whose position is the closest to the
-  crossing of the major axes of the two telescopes (``choose_axes_crossing_disp_signs``, two telescopes
-  only).
+  crossing of the major axes of the two telescopes (``choose_axes_crossing_disp_signs``).
 
-Their options:
-
-- ``weights``: weights of the telescopes in the mean of the chosen positions, as ``StereoMeanCombiner``:
-  ``none``, ``intensity`` (default), ``aspect-weighted-intensity`` or ``containment-weighted-intensity``;
-- ``min_telescopes``: events with fewer valid telescopes (passing the quality cuts of the model) get an
-  invalid stereo direction. With 1, the events with one telescope keep the sign of its classifier.
+Both work for two telescopes only: events with more valid telescopes raise ``NotImplementedError``.
+Events with one valid telescope (passing the quality cuts of the model) get the direction of this
+telescope, with the sign of its classifier. Option ``weights``: weights of the telescopes in the mean of
+the chosen positions, as ``StereoMeanCombiner``: ``none``, ``intensity`` (default),
+``aspect-weighted-intensity`` or ``containment-weighted-intensity``.
 
 The chosen signs are used for the stereo direction only: the directions of the telescopes (mono DL2,
 ``disp_tel_alt``, ``disp_tel_az``) keep the signs of the classifier. The combiners need the telescope
