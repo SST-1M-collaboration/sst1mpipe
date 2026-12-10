@@ -62,8 +62,8 @@ Two sets of models, as in the SST-1M Crab paper:
   (impact distance of the telescope) and ``HillasReconstructor_h_max`` (height of the shower maximum),
   for the energy, the gammaness, and the disp norm and sign. They are trained on the events reconstructed
   by both telescopes (quality criterion ``stereo``) and give predictions for these events only. Still one
-  model per telescope, whose predictions are combined (intensity weighted mean of the energy, the
-  gammaness and the direction). The simulations have the stereo parameters (the HillasReconstructor runs in
+  model per telescope, whose predictions are combined (intensity weighted mean of the energy and the
+  gammaness, stereo direction: ``StereoDispSignClosestCombiner``). The simulations have the stereo parameters (the HillasReconstructor runs in
   ``sst1mpipe-process``), the stereo data those of ``sst1mpipe-stereo``.
 
 After the training, the plots of the models are made in ``--plot-dir`` (by default
@@ -125,3 +125,42 @@ Application
 
 The models of the simulated telescopes 1 and 2 are applied to the data telescopes 21 and 22
 (``model_telescopes``).
+
+Stereo direction
+----------------
+
+The stereo direction can be computed from the disp norms of the telescopes (not their sign classifier)
+and a choice of their disp signs (``sst1mpipe.stereo.StereoDispSignCombiner``): each telescope gives two
+possible source positions, at its disp norm on either side of the image centroid along the major axis.
+The combiner is chosen in the configuration of the disp reconstructor (``stereo_combiner_cls``) and is
+saved with the model. Two combiners choose the signs:
+
+- ``StereoDispSignClosestCombiner``: of the combinations of the signs (4 for two telescopes), the one
+  whose positions are the closest (``choose_closest_disp_signs``: smallest angular distance);
+- ``StereoDispSignCrossingCombiner``: each telescope takes the sign whose position is the closest to the
+  crossing of the major axes of the two telescopes (``choose_axes_crossing_disp_signs``).
+
+Both work for two telescopes only: events with more valid telescopes raise ``NotImplementedError``.
+Events with one valid telescope (passing the quality cuts of the model) get the direction of this
+telescope, with the sign of its classifier. Option ``weights``: weights of the telescopes in the mean of
+the chosen positions, as ``StereoMeanCombiner``: ``none``, ``intensity`` (default),
+``aspect-weighted-intensity`` or ``containment-weighted-intensity``.
+
+The chosen signs are used for the stereo direction only: the directions of the telescopes (mono DL2,
+``disp_tel_alt``, ``disp_tel_az``) keep the signs of the classifier. The combiners need the telescope
+pointing (``telescope_pointing_altitude``, ``telescope_pointing_azimuth``). The energy and the gammaness
+are combined as by the ``StereoMeanCombiner``. The models using these combiners are applied with the
+sst1mpipe tools (or any program importing ``sst1mpipe.stereo``), not with ``ctapipe-apply-models``.
+
+API
+---
+
+.. autoclass:: sst1mpipe.stereo.StereoDispSignCombiner
+
+.. autoclass:: sst1mpipe.stereo.StereoDispSignClosestCombiner
+
+.. autoclass:: sst1mpipe.stereo.StereoDispSignCrossingCombiner
+
+.. autofunction:: sst1mpipe.stereo.choose_closest_disp_signs
+
+.. autofunction:: sst1mpipe.stereo.choose_axes_crossing_disp_signs

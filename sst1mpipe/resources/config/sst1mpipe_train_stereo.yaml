@@ -48,4 +48,7 @@ TrainDispReconstructor:
       - HillasReconstructor_tel_impact_distance
       - HillasReconstructor_h_max
     MLQualityQuery:
-      quality_criteria: *stereo_cuts
+      quality_criteria: *stereo_cuts  # same cuts as the energy: intensity, leakage, both telescopes
+    stereo_combiner_cls: StereoDispSignClosestCombiner  # disp signs of the closest positions
+    StereoDispSignClosestCombiner:
+      weights: intensity  # weights of the mean of the directions
