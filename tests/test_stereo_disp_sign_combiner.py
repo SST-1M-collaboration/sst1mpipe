@@ -39,18 +39,13 @@ def test_combiner_is_available():
 
 def test_choose_closest_disp_signs():
     """the combination of the signs whose positions are the closest"""
-    alt, az = u.deg, u.deg
-    # tel 1: + at (70, 10), - at (71, 10); tel 2: + at (70.5, 10.5), - at (70.05, 10): closest (+, -)
-    signs = choose_closest_disp_signs([70, 70.5] * alt, [10, 10.5] * az, [71, 70.05] * alt, [10, 10] * az)
-    np.testing.assert_array_equal(signs, [1, -1])
-    # several events at once
-    signs = choose_closest_disp_signs([[70, 70.5], [71, 70.05]] * alt, [[10, 10.5], [10, 10]] * az,
-                                  [[71, 70.05], [70, 70.5]] * alt, [[10, 10], [10, 10.5]] * az)
+    # tel 1: centroid (0, 0) along lon, positions (+-1, 0); tel 2: centroid (1, 0.5) along lat, positions
+    # (1, 1) and (1, 0): closest (+, -). Second event: the telescopes swapped
+    fov_lon, fov_lat = [[0, 1], [1, 0]] * u.deg, [[0, 0.5], [0.5, 0]] * u.deg
+    psi, disp = [[0, 90], [90, 0]] * u.deg, [[1, 0.5], [0.5, -1]] * u.deg
+    tel_alt, tel_az = np.full((2, 2), 70) * u.deg, np.full((2, 2), 10) * u.deg
+    signs = choose_closest_disp_signs(fov_lon, fov_lat, psi, disp, tel_alt, tel_az)
     np.testing.assert_array_equal(signs, [[1, -1], [-1, 1]])
-    with pytest.raises(NotImplementedError, match="only two telescopes"):
-        choose_closest_disp_signs([70, 72, 70.1] * alt, [10, 10, 10] * az, [72, 70.05, 73] * alt, [10, 10, 10] * az)
-    with pytest.raises(ValueError, match="two telescopes"):
-        choose_closest_disp_signs([[70]] * alt, [[10]] * az, [[71]] * alt, [[10]] * az)
 
 
 def direction(table, disp):
@@ -195,20 +190,17 @@ def _check_event_loop(combiner_cls):
 
 
 def test_choose_axes_crossing_disp_signs():
-    """each telescope takes the sign of its disp whose position is the closest to the crossing of the axes"""
-    # major axes crossing at (0, 0): tel 1 centroid (1, 0) along lon, tel 2 centroid (0, 2) along lat
-    psi = [0, 90] * u.deg
-    for disp in ([0.9, 1.5], [-0.9, 1.5], [-0.9, -1.5]):
-        signs = choose_axes_crossing_disp_signs([1, 0] * u.deg, [0, 2] * u.deg, psi, disp * u.deg)
-        np.testing.assert_array_equal(signs, [-1, -1])
-    signs = choose_axes_crossing_disp_signs([-1, 0] * u.deg, [0, -2] * u.deg, psi, [-0.9, -1.5] * u.deg)
-    np.testing.assert_array_equal(signs, [1, 1])
+    """each telescope takes the sign towards the crossing of the axes"""
+    # major axes crossing at (0, 0): tel 1 along lon, tel 2 along lat
+    psi = [[0, 90]] * 3 * u.deg
+    disp = [[0.9, 1.5], [-0.9, 1.5], [-0.9, -1.5]] * u.deg
+    signs = choose_axes_crossing_disp_signs([[1, 0]] * 3 * u.deg, [[0, 2]] * 3 * u.deg, psi, disp)
+    np.testing.assert_array_equal(signs, [[-1, -1]] * 3)
+    signs = choose_axes_crossing_disp_signs([[-1, 0]] * u.deg, [[0, -2]] * u.deg, [[0, 90]] * u.deg, [[-0.9, -1.5]] * u.deg)
+    np.testing.assert_array_equal(signs, [[1, 1]])
     # parallel axes: no crossing, the predicted signs
-    np.testing.assert_array_equal(choose_axes_crossing_disp_signs([0, 0], [0, 1], [30, 30], [0.5, -0.5]), [1, -1])
-    with pytest.raises(ValueError, match="two telescopes"):
-        choose_axes_crossing_disp_signs([1], [0], [0], [0.9])
-    with pytest.raises(NotImplementedError, match="only two telescopes"):
-        choose_axes_crossing_disp_signs([1, 0, 1], [0, 2, 0], [0, 90, 0], [0.9, 1.5, 0.3])
+    signs = choose_axes_crossing_disp_signs([[0, 0]] * u.deg, [[0, 1]] * u.deg, [[30, 30]] * u.deg, [[0.5, -0.5]] * u.deg)
+    np.testing.assert_array_equal(signs, [[1, -1]])
 
 
 def test_crossing_combiner():
@@ -220,10 +212,10 @@ def test_crossing_combiner():
     for event_id in np.unique(table["event_id"]):
         rows = np.flatnonzero((table["event_id"] == event_id) & table["disp_tel_is_valid"])
         if len(rows) == 2:
-            fov_lon, fov_lat, psi = (table[f"hillas_{name}"].quantity[rows] for name in ("fov_lon", "fov_lat", "psi"))
-            disp = table["disp_tel_parameter"].quantity[rows]
-            signs = choose_axes_crossing_disp_signs(fov_lon, fov_lat, psi, disp)
-            corrected["disp_tel_parameter"][rows] = (signs * np.abs(disp)).to_value(u.deg)
+            fov_lon, fov_lat, psi = (table[f"hillas_{name}"].quantity[rows][None] for name in ("fov_lon", "fov_lat", "psi"))
+            disp = table["disp_tel_parameter"].quantity[rows][None]
+            signs = choose_axes_crossing_disp_signs(fov_lon, fov_lat, psi, disp)[0]
+            corrected["disp_tel_parameter"][rows] = (signs * np.abs(disp[0])).to_value(u.deg)
     corrected["disp_tel_alt"], corrected["disp_tel_az"] = direction(corrected, corrected["disp_tel_parameter"].quantity)
     expected = StereoMeanCombiner(prefix="disp", property=GEOMETRY, weights="intensity").predict_table(corrected)
     np.testing.assert_array_equal(stereo["disp_is_valid"], expected["disp_is_valid"])

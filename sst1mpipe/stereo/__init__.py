@@ -17,6 +17,7 @@ from .direction import (
     StereoDispSignCrossingCombiner,
     choose_axes_crossing_disp_signs,
     choose_closest_disp_signs,
+    compute_source_position,
 )
 
 __all__ = [
@@ -30,4 +31,5 @@ __all__ = [
     "StereoDispSignCrossingCombiner",
     "choose_closest_disp_signs",
     "choose_axes_crossing_disp_signs",
+    "compute_source_position",
 ]
