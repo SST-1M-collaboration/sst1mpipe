@@ -96,15 +96,17 @@ def choose_axes_crossing_disp_signs(fov_lon, fov_lat, psi, disp):
     numpy.ndarray, shape (n_events, 2)
         sign (+1 or -1) of the disp of each telescope; the predicted sign if the axes are parallel
     """
-    # crossing = centroid_i + t_i * axis_i, solved with 2D cross products; the sign is the sign of t_i
+    # crossing = centroid_0 + t_0 * axis_0 = centroid_1 + t_1 * axis_1 (2D cross products);
+    # t_i: signed distance along the axis of telescope i from its centroid to the crossing
     d_lon, d_lat = fov_lon[:, 1] - fov_lon[:, 0], fov_lat[:, 1] - fov_lat[:, 0]
     axes_cross = np.sin(psi[:, 1] - psi[:, 0])
-    t = u.Quantity([
-        d_lon * np.sin(psi[:, 1]) - d_lat * np.cos(psi[:, 1]),
-        d_lon * np.sin(psi[:, 0]) - d_lat * np.cos(psi[:, 0]),
-    ]).T
     parallel = np.abs(axes_cross) < 1e-9
-    return np.where(parallel[:, None], np.where(disp < 0, -1, 1), np.where(t * axes_cross[:, None] > 0, 1, -1))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        t_0 = (d_lon * np.sin(psi[:, 1]) - d_lat * np.cos(psi[:, 1])) / axes_cross
+        t_1 = (d_lon * np.sin(psi[:, 0]) - d_lat * np.cos(psi[:, 0])) / axes_cross
+    signs = np.stack([np.where(t_0 > 0, 1, -1), np.where(t_1 > 0, 1, -1)], axis=1)
+    signs[parallel] = np.where(disp[parallel] < 0, -1, 1)
+    return signs
 
 
 def _find_two_telescope_rows(table, prefix):
