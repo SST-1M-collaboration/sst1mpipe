@@ -9,7 +9,6 @@ import astropy.units as u
 import numpy as np
 import tables
 from astropy.io import fits
-from astropy.io.misc.hdf5 import read_table_hdf5
 from astropy.table import QTable, Table, join, vstack
 from astropy.time import Time
 from ctapipe.instrument import SubarrayDescription
