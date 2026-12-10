@@ -148,19 +148,21 @@ def test_apply_models_one_telescope(models, dl1_files, tmp_path):
 
 
 
-def test_plot_irfs(models, dl1_files, tmp_path):
-    """IRFs (cuts of the Crab paper: few events) of the DL2 of the models with the sst1mpipe IRF tools, and their figures"""
+@pytest.fixture(scope="module")
+def irfs(models, dl1_files, tmp_path_factory):
+    """
+    IRFs (cuts of the Crab paper: few events) of the DL2 of the models with the sst1mpipe IRF tools: (IRF
+    directory: cuts.fits, irf_point_like.fits.gz, benchmarks_point_like.fits.gz; DL2 directory)
+    """
     from astropy.table import QTable
     from pyirf.spectral import CRAB_MAGIC_JHEAP2015
 
     from sst1mpipe.resources import CONFIG_DIR
     from sst1mpipe.scripts.compute_irf import SST1MIrfTool
     from sst1mpipe.scripts.optimize_event_selection import SST1MEventSelectionOptimizer
-    from sst1mpipe.scripts.sst1mpipe_plot_irfs_tool import PlotIRFs
 
-    def plot_irfs(argv):
-        assert run_tool(PlotIRFs(), argv=argv, raises=True) == 0
 
+    tmp_path = tmp_path_factory.mktemp("irfs")
     directory, _ = models
     reconstructors = [arg for path in sorted((directory / "nsb100").glob("*.pkl")) for arg in ("-r", str(path))]
     dl2 = tmp_path / "dl2"
@@ -207,7 +209,17 @@ def test_plot_irfs(models, dl1_files, tmp_path):
     for cls, hdu in ((EffectiveAreaTable2D, "EFFECTIVE AREA"), (EnergyDispersion2D, "ENERGY DISPERSION"),
                      (RadMax2D, "RAD_MAX"), (Background2D, "BACKGROUND")):
         assert np.nanmax(cls.read(irf / "irf_point_like.fits.gz", hdu=hdu).data) > 0
+    return irf, dl2
 
+
+def test_plot_irfs(irfs, tmp_path):
+    """Figures of the IRFs, with references"""
+    from sst1mpipe.scripts.sst1mpipe_plot_irfs_tool import PlotIRFs
+
+    def plot_irfs(argv):
+        assert run_tool(PlotIRFs(), argv=argv, raises=True) == 0
+
+    irf, dl2 = irfs
     plot_irfs(["--irf", f"stereo={irf}", "--dl2", f"stereo={dl2}", "-o", str(tmp_path / "plots")])
     names = {path.stem for path in (tmp_path / "plots").glob("*.png")}
     assert names == {"effective_area", "effective_area_protons", "energy_bias", "energy_resolution", "angular_resolution",
@@ -388,6 +400,70 @@ def test_instrument_sensitivities(name):
     assert np.all((row["ENERG_LO"].ravel() < energy) & (energy < row["ENERG_HI"].ravel()))
 
 
+@pytest.mark.parametrize("with_monitoring", [True, False])
+def test_dl2_dl3(models, irfs, observation_monitoring, tmp_path, with_monitoring):
+    """
+    DL3 of an observation of telescope 21 (models and IRFs of telescope 1): read by gammapy with its
+    point-like IRFs; IRFs of the closest zenith angle; pointing of the target without monitoring data
+    """
+    import shutil
+
+    from astropy.coordinates import angular_separation
+    from ctapipe.irf import OptimizationResult
+    from gammapy.data import DataStore
+
+    from sst1mpipe.io.dl3 import select_irf_directory
+    from sst1mpipe.scripts.sst1mpipe_dl2_dl3_tool import DL2ToDL3
+
+    run = OBSERVATION_RUNS[21]
+    dl1 = tmp_path / "observation.dl1.h5"
+    monitoring = monitoring_source_args(observation_monitoring[21]) if with_monitoring else []
+    run_process(run["path"], dl1, f"--max-events={run['n_events']}", *monitoring, config=DATA_CONFIG_FILE)
+    directory, _ = models
+    dl2 = tmp_path / "observation.dl2.h5"
+    reconstructors = [arg for path in sorted((directory / "nsb100").glob("*.pkl")) for arg in ("-r", str(path))]
+    assert run_tool(ApplyModels(), argv=["-i", str(dl1), *reconstructors, "-o", str(dl2), "--no-progress"],
+                    raises=True) == 0
+
+    # IRFs at two zenith angles; the ze40 ones without gammaness cut (the test models are poor)
+    irf, _ = irfs
+    irf_directories = tmp_path / "irf"
+    shutil.copytree(irf, irf_directories / "ze20")
+    shutil.copytree(irf, irf_directories / "ze40")
+    cuts = OptimizationResult.read(irf / "cuts.fits")
+    cuts.gh_cuts["cut"] = 0.0
+    cuts.write(irf_directories / "ze40" / "cuts.fits", overwrite=True)
+    assert select_irf_directory(irf_directories, 30.5 * u.deg).name == "ze40"
+    assert select_irf_directory(irf_directories, 25 * u.deg).name == "ze20"
+    assert select_irf_directory(irf, 60 * u.deg) == irf
+
+    output = tmp_path / "dl3"
+    argv = ["-i", str(dl2), "--irf-directory", str(irf_directories / "ze40"), "-o", str(output)]
+    assert run_tool(DL2ToDL3(), argv=argv, raises=True) == 0
+    from astropy.io import fits
+
+    dl3_files = sorted(output.glob("*.dl3.fits.gz"))
+    assert len(dl3_files) == 1
+    header = fits.getheader(dl3_files[0], "EVENTS")
+    assert header["INSTRUME"] == "SST-1M-1" and header["ORIGIN"] and header["CREATOR"].startswith("sst1mpipe-dl2-dl3")
+    assert header["TIMESYS"] == "TT" and header["DATE-OBS"] and header["RA_OBJ"] == pytest.approx(header["RA_PNT"], abs=2)
+    store = DataStore.from_dir(output)
+    # the HDU types of GADF (the POINTING HDU is in the files, not in the index)
+    assert set(store.hdu_table["HDU_TYPE"]) == {"events", "gti", "aeff", "edisp", "rad_max", "bkg"}
+    assert {"OBS_ID", "OBS_MODE", "RA_PNT", "DEC_PNT", "TSTART", "TSTOP", "ZEN_PNT", "LIVETIME"} <= set(store.obs_table.colnames)
+    observation = store.get_observations(required_irf="point-like")[0]
+    events = observation.events.table
+    valid = read_table(dl2, "/dl2/event/subarray/particle_type/RandomForestClassifier")["RandomForestClassifier_is_valid"]
+    assert 0 < len(events) <= np.count_nonzero(valid)
+    assert observation.obs_id == read_table(dl2, "/dl1/event/subarray/trigger")["obs_id"][0]
+    assert all(irf is not None for irf in (observation.rad_max, observation.aeff, observation.edisp, observation.bkg, observation.gti))
+    # events around the pointing (wobble of the observation)
+    pointing = observation.pointing.fixed_icrs
+    separation = angular_separation(events["RA"].quantity, events["DEC"].quantity, pointing.ra, pointing.dec)
+    assert np.all(separation < 5 * u.deg)
+    target = read_table(dl2, "/configuration/observation/observation_block")["target"][0]
+    assert store.obs_table["OBJECT"][0] == target
+    assert 0 < store.obs_table["ZEN_PNT"].quantity[0] < 90 * u.deg
 @pytest.mark.parametrize("site, zenith, minimum", [("north", 20, 1.576e-13), ("south", 20, 9.324e-14),
                                                    ("north", 60, 2.739e-13), ("south", 60, 1.697e-13)])
 def test_ctao_prod5_reference(site, zenith, minimum):
