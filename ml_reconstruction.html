@@ -1,0 +1,466 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DL1 to DL2 with the ctapipe reconstructors &mdash; sst1mpipe 0.32.0a2 documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/togglebutton.css?v=13237357" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=686fe3a7"></script>
+      <script src="_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script>let toggleHintShow = 'Click to show';</script>
+      <script>let toggleHintHide = 'Click to hide';</script>
+      <script>let toggleOpenOnPrint = 'true';</script>
+      <script src="_static/togglebutton.js?v=4a39c7ea"></script>
+      <script>var togglebuttonSelector = '.toggle, .admonition.dropdown';</script>
+      <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Trigger type of the camera events" href="camera_event_type.html" />
+    <link rel="prev" title="Stream of the processed events" href="event_stream.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="index.html" class="icon icon-home">
+            sst1mpipe
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="introduction.html">Introduction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="data_processing.html">Processing the data with the ctapipe tools</a></li>
+<li class="toctree-l1"><a class="reference internal" href="event_sources.html">Event sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="event_stream.html">Stream of the processed events</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">DL1 to DL2 with the ctapipe reconstructors</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#input-dl1-with-the-telescope-frame-parameters">Input: DL1 with the telescope frame parameters</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#training">Training</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#zenith-angle-and-nsb">Zenith angle and NSB</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#application">Application</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#stereo-direction">Stereo direction</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#api">API</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#sst1mpipe.stereo.StereoDispSignCombiner"><code class="docutils literal notranslate"><span class="pre">StereoDispSignCombiner</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#sst1mpipe.stereo.StereoDispSignCombiner.log_target"><code class="docutils literal notranslate"><span class="pre">StereoDispSignCombiner.log_target</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#sst1mpipe.stereo.StereoDispSignCombiner.prefix"><code class="docutils literal notranslate"><span class="pre">StereoDispSignCombiner.prefix</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#sst1mpipe.stereo.StereoDispSignCombiner.property"><code class="docutils literal notranslate"><span class="pre">StereoDispSignCombiner.property</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#sst1mpipe.stereo.StereoDispSignCombiner.weights"><code class="docutils literal notranslate"><span class="pre">StereoDispSignCombiner.weights</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="#sst1mpipe.stereo.StereoDispSignClosestCombiner"><code class="docutils literal notranslate"><span class="pre">StereoDispSignClosestCombiner</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#sst1mpipe.stereo.StereoDispSignClosestCombiner.log_target"><code class="docutils literal notranslate"><span class="pre">StereoDispSignClosestCombiner.log_target</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#sst1mpipe.stereo.StereoDispSignClosestCombiner.prefix"><code class="docutils literal notranslate"><span class="pre">StereoDispSignClosestCombiner.prefix</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#sst1mpipe.stereo.StereoDispSignClosestCombiner.property"><code class="docutils literal notranslate"><span class="pre">StereoDispSignClosestCombiner.property</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#sst1mpipe.stereo.StereoDispSignClosestCombiner.weights"><code class="docutils literal notranslate"><span class="pre">StereoDispSignClosestCombiner.weights</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="#sst1mpipe.stereo.StereoDispSignCrossingCombiner"><code class="docutils literal notranslate"><span class="pre">StereoDispSignCrossingCombiner</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#sst1mpipe.stereo.StereoDispSignCrossingCombiner.log_target"><code class="docutils literal notranslate"><span class="pre">StereoDispSignCrossingCombiner.log_target</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#sst1mpipe.stereo.StereoDispSignCrossingCombiner.prefix"><code class="docutils literal notranslate"><span class="pre">StereoDispSignCrossingCombiner.prefix</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#sst1mpipe.stereo.StereoDispSignCrossingCombiner.property"><code class="docutils literal notranslate"><span class="pre">StereoDispSignCrossingCombiner.property</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#sst1mpipe.stereo.StereoDispSignCrossingCombiner.weights"><code class="docutils literal notranslate"><span class="pre">StereoDispSignCrossingCombiner.weights</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="#sst1mpipe.stereo.choose_closest_disp_signs"><code class="docutils literal notranslate"><span class="pre">choose_closest_disp_signs()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#sst1mpipe.stereo.choose_axes_crossing_disp_signs"><code class="docutils literal notranslate"><span class="pre">choose_axes_crossing_disp_signs()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="camera_event_type.html">Trigger type of the camera events</a></li>
+<li class="toctree-l1"><a class="reference internal" href="sst1mpipe_monitoring.html">Monitoring of a run: <code class="docutils literal notranslate"><span class="pre">sst1mpipe-monitoring</span></code></a></li>
+<li class="toctree-l1"><a class="reference internal" href="stereo_combination.html">Combining the stereo events: <code class="docutils literal notranslate"><span class="pre">sst1mpipe-stereo</span></code></a></li>
+<li class="toctree-l1"><a class="reference internal" href="sst1m_analysis_workflow.html">SST-1M analysis workflow</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tutorials/index.html">Tutorials</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">sst1mpipe</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">DL1 to DL2 with the ctapipe reconstructors</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/ml_reconstruction.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="dl1-to-dl2-with-the-ctapipe-reconstructors">
+<h1>DL1 to DL2 with the ctapipe reconstructors<a class="headerlink" href="#dl1-to-dl2-with-the-ctapipe-reconstructors" title="Link to this heading"></a></h1>
+<p>The energy, the gamma/hadron separation (gammaness) and the direction of the events can be
+reconstructed with the machine learning reconstructors of ctapipe (<code class="docutils literal notranslate"><span class="pre">ctapipe.reco</span></code>), trained and
+applied by sst1mpipe tools built on the ctapipe tools. They have the options and configuration
+sections of the ctapipe tools, and write the DL2 of ctapipe (tables and column names, e.g.
+<code class="docutils literal notranslate"><span class="pre">RandomForestRegressor_energy</span></code>, <code class="docutils literal notranslate"><span class="pre">RandomForestClassifier_prediction</span></code>, <code class="docutils literal notranslate"><span class="pre">disp_alt</span></code>):</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>sst1mpipe tool</p></th>
+<th class="head"><p>ctapipe tool</p></th>
+<th class="head"><p>added by sst1mpipe</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">sst1mpipe-train-energy-regressor</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ctapipe-train-energy-regressor</span></code></p></td>
+<td><p>plots: feature importances, energy resolution, bias
+and migration matrix</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">sst1mpipe-train-particle-classifier</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ctapipe-train-particle-classifier</span></code></p></td>
+<td><p>plots: feature importances, gammaness, ROC curves
+(all energies and per true energy)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">sst1mpipe-train-disp-reconstructor</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ctapipe-train-disp-reconstructor</span></code></p></td>
+<td><p>plots: feature importances, disp norm, sign accuracy</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">sst1mpipe-apply-models</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ctapipe-apply-models</span></code></p></td>
+<td><p>model of the simulated telescope for each</p></td>
+</tr>
+</tbody>
+</table>
+<section id="input-dl1-with-the-telescope-frame-parameters">
+<h2>Input: DL1 with the telescope frame parameters<a class="headerlink" href="#input-dl1-with-the-telescope-frame-parameters" title="Link to this heading"></a></h2>
+<p>The disp reconstructor and the intensity weights of the stereo combination use the Hillas
+parameters in the telescope frame (<code class="docutils literal notranslate"><span class="pre">hillas_fov_lon</span></code>, <code class="docutils literal notranslate"><span class="pre">hillas_fov_lat</span></code>, <code class="docutils literal notranslate"><span class="pre">hillas_psi</span></code>,
+<code class="docutils literal notranslate"><span class="pre">hillas_intensity</span></code>), written by the sst1mpipe configurations (<code class="docutils literal notranslate"><span class="pre">ImageProcessor.use_telescope_frame</span></code>):</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="go">sst1mpipe-process -i gamma.simtel.gz -o gamma.dl1.h5 --config sst1mpipe_mc_config_low_nsb.json</span>
+</pre></div>
+</div>
+<p>The training files are merged with <code class="docutils literal notranslate"><span class="pre">ctapipe-merge</span></code>.</p>
+</section>
+<section id="training">
+<h2>Training<a class="headerlink" href="#training" title="Link to this heading"></a></h2>
+<p>The configurations <code class="docutils literal notranslate"><span class="pre">sst1mpipe/resources/config/sst1mpipe_train_&lt;model&gt;.yaml</span></code>
+(<code class="docutils literal notranslate"><span class="pre">sst1mpipe.resources.TRAIN_CONFIG_FILES</span></code>) have the random forests and features of the former
+<code class="docutils literal notranslate"><span class="pre">sst1mpipe_mc_config_low_nsb.json</span></code>, and the event selection of the SST-1M Crab paper
+(arXiv:2506.01733): intensity &gt; 45 p.e., <code class="docutils literal notranslate"><span class="pre">leakage_intensity_width_2</span></code> &lt; 0.7 (<code class="docutils literal notranslate"><span class="pre">MLQualityQuery</span></code>,
+applied at the training and at the application of the models: the other telescope events have no
+DL2):</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="go">sst1mpipe-train-energy-regressor -i gamma_diffuse_train.dl1.h5 -o models/nsb100/energy_regressor.pkl \</span>
+<span class="go">    --config sst1mpipe_train_energy_regressor.yaml --n-events 700000</span>
+<span class="go">sst1mpipe-train-particle-classifier --signal gamma_diffuse_train.dl1.h5 --background proton_train.dl1.h5 \</span>
+<span class="go">    -o models/nsb100/particle_classifier.pkl --config sst1mpipe_train_particle_classifier.yaml \</span>
+<span class="go">    --n-events 700000 --signal-fraction 0.5</span>
+<span class="go">sst1mpipe-train-disp-reconstructor -i gamma_diffuse_train.dl1.h5 -o models/nsb100/disp_reconstructor.pkl \</span>
+<span class="go">    --config sst1mpipe_train_disp_reconstructor.yaml --n-events 700000</span>
+</pre></div>
+</div>
+<p>ctapipe trains one model per telescope type: the two SST-1M telescopes are two types in the subarray
+(same name <code class="docutils literal notranslate"><span class="pre">SST_1M_DigiCam</span></code>), so one model per telescope.
+Two sets of models, as in the SST-1M Crab paper:</p>
+<ul class="simple">
+<li><p><strong>mono models</strong> (<code class="docutils literal notranslate"><span class="pre">sst1mpipe_train_&lt;model&gt;.yaml</span></code>): the image parameters only, for the analysis of
+one telescope;</p></li>
+<li><p><strong>stereo models</strong> (<code class="docutils literal notranslate"><span class="pre">sst1mpipe_train_&lt;model&gt;_stereo.yaml</span></code>, <code class="docutils literal notranslate"><span class="pre">sst1mpipe.resources.STEREO_TRAIN_CONFIG_FILES</span></code>):
+in addition the stereo parameters of the HillasReconstructor, <code class="docutils literal notranslate"><span class="pre">HillasReconstructor_tel_impact_distance</span></code>
+(impact distance of the telescope) and <code class="docutils literal notranslate"><span class="pre">HillasReconstructor_h_max</span></code> (height of the shower maximum),
+for the energy, the gammaness, and the disp norm and sign. They are trained on the events reconstructed
+by both telescopes (quality criterion <code class="docutils literal notranslate"><span class="pre">stereo</span></code>) and give predictions for these events only. Still one
+model per telescope, whose predictions are combined (intensity weighted mean of the energy and the
+gammaness, stereo direction: <code class="docutils literal notranslate"><span class="pre">StereoDispSignClosestCombiner</span></code>). The simulations have the stereo parameters (the HillasReconstructor runs in
+<code class="docutils literal notranslate"><span class="pre">sst1mpipe-process</span></code>), the stereo data those of <code class="docutils literal notranslate"><span class="pre">sst1mpipe-stereo</span></code>.</p></li>
+</ul>
+<p>After the training, the plots of the models are made in <code class="docutils literal notranslate"><span class="pre">--plot-dir</span></code> (by default
+<code class="docutils literal notranslate"><span class="pre">&lt;model</span> <span class="pre">name&gt;_plots</span></code> next to the model, e.g. <code class="docutils literal notranslate"><span class="pre">models/nsb100/energy_regressor_plots</span></code>),
+with ctaplot:</p>
+<ul class="simple">
+<li><p>one figure per quantity and per telescope, <code class="docutils literal notranslate"><span class="pre">&lt;model</span> <span class="pre">name&gt;_tel&lt;id&gt;_&lt;quantity&gt;.png</span></code>: feature
+importances, and the performance from the cross validation of ctapipe
+(<code class="docutils literal notranslate"><span class="pre">CrossValidator.n_cross_validations</span></code>, 5 by default; written in <code class="docutils literal notranslate"><span class="pre">&lt;model</span> <span class="pre">name&gt;_cv.h5</span></code> in the
+plot directory if <code class="docutils literal notranslate"><span class="pre">--cv-output</span></code> is not given): energy resolution, bias and migration; gammaness
+and ROC curves; disp norm migration, resolution, bias and sign accuracy;</p></li>
+<li><p>the same axis limits for all the figures (<code class="docutils literal notranslate"><span class="pre">sst1mpipe.visualization.utils.LIMITS</span></code>: relative errors within
+0.5), bias and resolution as the benchmarks of ctapipe (median and half of the 16-84 % interval of
+the relative error, energy bins with at least 10 events).</p></li>
+</ul>
+<p>The stereo performance is the one of the DL2 (benchmarks of <code class="docutils literal notranslate"><span class="pre">ctapipe-compute-irf</span></code>).</p>
+<p>Some plots of the models trained on the three test simtel files (<code class="docutils literal notranslate"><span class="pre">tests</span></code>, a few hundred events:
+the statistics are low), telescope 1:</p>
+<a class="reference internal image-reference" href="_images/energy_regressor_tel1_feature_importance.png"><img alt="_images/energy_regressor_tel1_feature_importance.png" src="_images/energy_regressor_tel1_feature_importance.png" style="width: 49%;" />
+</a>
+<a class="reference internal image-reference" href="_images/energy_regressor_tel1_resolution.png"><img alt="_images/energy_regressor_tel1_resolution.png" src="_images/energy_regressor_tel1_resolution.png" style="width: 49%;" />
+</a>
+<a class="reference internal image-reference" href="_images/energy_regressor_tel1_bias.png"><img alt="_images/energy_regressor_tel1_bias.png" src="_images/energy_regressor_tel1_bias.png" style="width: 49%;" />
+</a>
+<a class="reference internal image-reference" href="_images/energy_regressor_tel1_migration.png"><img alt="_images/energy_regressor_tel1_migration.png" src="_images/energy_regressor_tel1_migration.png" style="width: 49%;" />
+</a>
+<a class="reference internal image-reference" href="_images/particle_classifier_tel1_gammaness.png"><img alt="_images/particle_classifier_tel1_gammaness.png" src="_images/particle_classifier_tel1_gammaness.png" style="width: 49%;" />
+</a>
+<a class="reference internal image-reference" href="_images/particle_classifier_tel1_roc.png"><img alt="_images/particle_classifier_tel1_roc.png" src="_images/particle_classifier_tel1_roc.png" style="width: 49%;" />
+</a>
+<a class="reference internal image-reference" href="_images/disp_reconstructor_tel1_disp_resolution.png"><img alt="_images/disp_reconstructor_tel1_disp_resolution.png" src="_images/disp_reconstructor_tel1_disp_resolution.png" style="width: 49%;" />
+</a>
+<a class="reference internal image-reference" href="_images/disp_reconstructor_tel1_disp_sign.png"><img alt="_images/disp_reconstructor_tel1_disp_sign.png" src="_images/disp_reconstructor_tel1_disp_sign.png" style="width: 49%;" />
+</a>
+</section>
+<section id="zenith-angle-and-nsb">
+<h2>Zenith angle and NSB<a class="headerlink" href="#zenith-angle-and-nsb" title="Link to this heading"></a></h2>
+<p>The models of an NSB level are trained on the training files of all its simulated zenith angles
+merged, with the pointing of the telescope as feature (<code class="docutils literal notranslate"><span class="pre">cos_zenith</span></code>, from
+<code class="docutils literal notranslate"><span class="pre">telescope_pointing_altitude</span></code>; not the azimuth, the reconstruction is not sensitive to it): the
+same models for all the pointings, in <code class="docutils literal notranslate"><span class="pre">models/nsb&lt;rate&gt;/</span></code>. The NSB level is chosen with the
+models given to <code class="docutils literal notranslate"><span class="pre">sst1mpipe-apply-models</span></code>.</p>
+<p>A random forest does not extrapolate: the events of a zenith angle between two simulated ones are
+reconstructed close to the closest simulated one, and outside the simulated zenith angles as the
+closest one (e.g. 40 deg as 30 deg with simulations at 10, 20, 30 deg). The simulated zenith
+angles must cover the observations.</p>
+</section>
+<section id="application">
+<h2>Application<a class="headerlink" href="#application" title="Link to this heading"></a></h2>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="go">sst1mpipe-apply-models -i run.dl1.h5 -o run.dl2.h5 -r models/nsb100/energy_regressor.pkl \</span>
+<span class="go">    -r models/nsb100/particle_classifier.pkl -r models/nsb100/disp_reconstructor.pkl</span>
+</pre></div>
+</div>
+<p>The models of the simulated telescopes 1 and 2 are applied to the data telescopes 21 and 22
+(<code class="docutils literal notranslate"><span class="pre">model_telescopes</span></code>).</p>
+</section>
+<section id="stereo-direction">
+<h2>Stereo direction<a class="headerlink" href="#stereo-direction" title="Link to this heading"></a></h2>
+<p>The stereo direction can be computed from the disp norms of the telescopes (not their sign classifier)
+and a choice of their disp signs (<code class="docutils literal notranslate"><span class="pre">sst1mpipe.stereo.StereoDispSignCombiner</span></code>): each telescope gives two
+possible source positions, at its disp norm on either side of the image centroid along the major axis.
+The combiner is chosen in the configuration of the disp reconstructor (<code class="docutils literal notranslate"><span class="pre">stereo_combiner_cls</span></code>) and is
+saved with the model. Two combiners choose the signs:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">StereoDispSignClosestCombiner</span></code>: of the combinations of the signs (4 for two telescopes), the one
+whose positions are the closest (<code class="docutils literal notranslate"><span class="pre">choose_closest_disp_signs</span></code>: smallest angular distance);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">StereoDispSignCrossingCombiner</span></code>: each telescope takes the sign whose position is the closest to the
+crossing of the major axes of the two telescopes (<code class="docutils literal notranslate"><span class="pre">choose_axes_crossing_disp_signs</span></code>).</p></li>
+</ul>
+<p>Both work for two telescopes only: events with more valid telescopes raise <code class="docutils literal notranslate"><span class="pre">NotImplementedError</span></code>.
+Events with one valid telescope (passing the quality cuts of the model) get the direction of this
+telescope, with the sign of its classifier. Option <code class="docutils literal notranslate"><span class="pre">weights</span></code>: weights of the telescopes in the mean of
+the chosen positions, as <code class="docutils literal notranslate"><span class="pre">StereoMeanCombiner</span></code>: <code class="docutils literal notranslate"><span class="pre">none</span></code>, <code class="docutils literal notranslate"><span class="pre">intensity</span></code> (default),
+<code class="docutils literal notranslate"><span class="pre">aspect-weighted-intensity</span></code> or <code class="docutils literal notranslate"><span class="pre">containment-weighted-intensity</span></code>.</p>
+<p>The chosen signs are used for the stereo direction only: the directions of the telescopes (mono DL2,
+<code class="docutils literal notranslate"><span class="pre">disp_tel_alt</span></code>, <code class="docutils literal notranslate"><span class="pre">disp_tel_az</span></code>) keep the signs of the classifier. The combiners need the telescope
+pointing (<code class="docutils literal notranslate"><span class="pre">telescope_pointing_altitude</span></code>, <code class="docutils literal notranslate"><span class="pre">telescope_pointing_azimuth</span></code>). The energy and the gammaness
+are combined as by the <code class="docutils literal notranslate"><span class="pre">StereoMeanCombiner</span></code>. The models using these combiners are applied with the
+sst1mpipe tools (or any program importing <code class="docutils literal notranslate"><span class="pre">sst1mpipe.stereo</span></code>), not with <code class="docutils literal notranslate"><span class="pre">ctapipe-apply-models</span></code>.</p>
+</section>
+<section id="api">
+<h2>API<a class="headerlink" href="#api" title="Link to this heading"></a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="sst1mpipe.stereo.StereoDispSignCombiner">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">sst1mpipe.stereo.</span></span><span class="sig-name descname"><span class="pre">StereoDispSignCombiner</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">t.Any</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">t.Any</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#sst1mpipe.stereo.StereoDispSignCombiner" title="Link to this definition"></a></dt>
+<dd><p>Base class of the stereo combiners of the direction which choose the disp signs of two telescopes
+from their disp norms (not their sign classifier), <code class="xref py py-obj docutils literal notranslate"><span class="pre">_choose_disp_signs</span></code>. The stereo direction is the
+weighted mean (<code class="docutils literal notranslate"><span class="pre">weights</span></code>) of the source positions with the chosen signs.</p>
+<p>Two telescopes only: events with more valid telescopes raise <code class="docutils literal notranslate"><span class="pre">NotImplementedError</span></code>. Events with one
+valid telescope get the direction of this telescope (sign of its classifier).</p>
+<p>The chosen signs are used for the stereo direction only: the directions of the telescopes
+(<code class="docutils literal notranslate"><span class="pre">&lt;prefix&gt;_tel_alt</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;prefix&gt;_tel_az</span></code>, the mono DL2) keep the signs of the classifier.</p>
+<p>Needs the telescope frame Hillas parameters and the telescope pointing
+(<code class="docutils literal notranslate"><span class="pre">telescope_pointing_altitude</span></code>, <code class="docutils literal notranslate"><span class="pre">telescope_pointing_azimuth</span></code>). Energy and particle type: as the
+<code class="docutils literal notranslate"><span class="pre">StereoMeanCombiner</span></code>.</p>
+<p class="rubric">Configuration options</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="sst1mpipe.stereo.StereoDispSignCombiner.log_target">
+<span class="sig-name descname"><span class="pre">log_target</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Bool</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></span><a class="headerlink" href="#sst1mpipe.stereo.StereoDispSignCombiner.log_target" title="Link to this definition"></a></dt>
+<dd><p>If true, calculate exp(mean(log(values))).</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="sst1mpipe.stereo.StereoDispSignCombiner.prefix">
+<span class="sig-name descname"><span class="pre">prefix</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Unicode</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">''</span></span><a class="headerlink" href="#sst1mpipe.stereo.StereoDispSignCombiner.prefix" title="Link to this definition"></a></dt>
+<dd><p>Prefix to be added to the output container / column names.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="sst1mpipe.stereo.StereoDispSignCombiner.property">
+<span class="sig-name descname"><span class="pre">property</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">UseEnum</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">&lt;ReconstructionProperty.ENERGY:</span> <span class="pre">1&gt;</span></span><a class="headerlink" href="#sst1mpipe.stereo.StereoDispSignCombiner.property" title="Link to this definition"></a></dt>
+<dd><p>Which property is being combined.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="sst1mpipe.stereo.StereoDispSignCombiner.weights">
+<span class="sig-name descname"><span class="pre">weights</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">CaselessStrEnum</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'intensity'</span></span><a class="headerlink" href="#sst1mpipe.stereo.StereoDispSignCombiner.weights" title="Link to this definition"></a></dt>
+<dd><p>Weights of the telescopes in the mean of their directions (as StereoMeanCombiner): none (1), intensity (hillas_intensity), aspect-weighted-intensity (intensity * length / width), containment-weighted-intensity ((intensity * (1 - width / length))**2 * (1 - leakage2)**4)</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="sst1mpipe.stereo.StereoDispSignClosestCombiner">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">sst1mpipe.stereo.</span></span><span class="sig-name descname"><span class="pre">StereoDispSignClosestCombiner</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">t.Any</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">t.Any</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#sst1mpipe.stereo.StereoDispSignClosestCombiner" title="Link to this definition"></a></dt>
+<dd><p>The combination of the disp signs whose positions are the closest (<a class="reference internal" href="#sst1mpipe.stereo.choose_closest_disp_signs" title="sst1mpipe.stereo.choose_closest_disp_signs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">choose_closest_disp_signs</span></code></a>)</p>
+<p class="rubric">Configuration options</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="sst1mpipe.stereo.StereoDispSignClosestCombiner.log_target">
+<span class="sig-name descname"><span class="pre">log_target</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Bool</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></span><a class="headerlink" href="#sst1mpipe.stereo.StereoDispSignClosestCombiner.log_target" title="Link to this definition"></a></dt>
+<dd><p>If true, calculate exp(mean(log(values))).</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="sst1mpipe.stereo.StereoDispSignClosestCombiner.prefix">
+<span class="sig-name descname"><span class="pre">prefix</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Unicode</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">''</span></span><a class="headerlink" href="#sst1mpipe.stereo.StereoDispSignClosestCombiner.prefix" title="Link to this definition"></a></dt>
+<dd><p>Prefix to be added to the output container / column names.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="sst1mpipe.stereo.StereoDispSignClosestCombiner.property">
+<span class="sig-name descname"><span class="pre">property</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">UseEnum</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">&lt;ReconstructionProperty.ENERGY:</span> <span class="pre">1&gt;</span></span><a class="headerlink" href="#sst1mpipe.stereo.StereoDispSignClosestCombiner.property" title="Link to this definition"></a></dt>
+<dd><p>Which property is being combined.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="sst1mpipe.stereo.StereoDispSignClosestCombiner.weights">
+<span class="sig-name descname"><span class="pre">weights</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">CaselessStrEnum</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'intensity'</span></span><a class="headerlink" href="#sst1mpipe.stereo.StereoDispSignClosestCombiner.weights" title="Link to this definition"></a></dt>
+<dd><p>Weights of the telescopes in the mean of their directions (as StereoMeanCombiner): none (1), intensity (hillas_intensity), aspect-weighted-intensity (intensity * length / width), containment-weighted-intensity ((intensity * (1 - width / length))**2 * (1 - leakage2)**4)</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="sst1mpipe.stereo.StereoDispSignCrossingCombiner">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">sst1mpipe.stereo.</span></span><span class="sig-name descname"><span class="pre">StereoDispSignCrossingCombiner</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">t.Any</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">t.Any</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#sst1mpipe.stereo.StereoDispSignCrossingCombiner" title="Link to this definition"></a></dt>
+<dd><p>The disp signs towards the crossing of the major axes (<a class="reference internal" href="#sst1mpipe.stereo.choose_axes_crossing_disp_signs" title="sst1mpipe.stereo.choose_axes_crossing_disp_signs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">choose_axes_crossing_disp_signs</span></code></a>)</p>
+<p class="rubric">Configuration options</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="sst1mpipe.stereo.StereoDispSignCrossingCombiner.log_target">
+<span class="sig-name descname"><span class="pre">log_target</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Bool</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></span><a class="headerlink" href="#sst1mpipe.stereo.StereoDispSignCrossingCombiner.log_target" title="Link to this definition"></a></dt>
+<dd><p>If true, calculate exp(mean(log(values))).</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="sst1mpipe.stereo.StereoDispSignCrossingCombiner.prefix">
+<span class="sig-name descname"><span class="pre">prefix</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Unicode</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">''</span></span><a class="headerlink" href="#sst1mpipe.stereo.StereoDispSignCrossingCombiner.prefix" title="Link to this definition"></a></dt>
+<dd><p>Prefix to be added to the output container / column names.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="sst1mpipe.stereo.StereoDispSignCrossingCombiner.property">
+<span class="sig-name descname"><span class="pre">property</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">UseEnum</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">&lt;ReconstructionProperty.ENERGY:</span> <span class="pre">1&gt;</span></span><a class="headerlink" href="#sst1mpipe.stereo.StereoDispSignCrossingCombiner.property" title="Link to this definition"></a></dt>
+<dd><p>Which property is being combined.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="sst1mpipe.stereo.StereoDispSignCrossingCombiner.weights">
+<span class="sig-name descname"><span class="pre">weights</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">CaselessStrEnum</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'intensity'</span></span><a class="headerlink" href="#sst1mpipe.stereo.StereoDispSignCrossingCombiner.weights" title="Link to this definition"></a></dt>
+<dd><p>Weights of the telescopes in the mean of their directions (as StereoMeanCombiner): none (1), intensity (hillas_intensity), aspect-weighted-intensity (intensity * length / width), containment-weighted-intensity ((intensity * (1 - width / length))**2 * (1 - leakage2)**4)</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="sst1mpipe.stereo.choose_closest_disp_signs">
+<span class="sig-prename descclassname"><span class="pre">sst1mpipe.stereo.</span></span><span class="sig-name descname"><span class="pre">choose_closest_disp_signs</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">fov_lon</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fov_lat</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">psi</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">disp</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tel_alt</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tel_az</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#sst1mpipe.stereo.choose_closest_disp_signs" title="Link to this definition"></a></dt>
+<dd><p>Disp signs of the two telescopes of events: each telescope gives two possible source positions, at
+its disp norm on either side of the image centroid along the major axis. Of the 4 combinations of
+the signs, the one with the smallest angular distance between the two positions is chosen.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>fov_lon, fov_lat, psi: Quantity, shape (n_events, 2)</strong></dt><dd><p>Hillas parameters in the telescope frame</p>
+</dd>
+<dt><strong>disp: Quantity, shape (n_events, 2)</strong></dt><dd><p>predicted disp (only its norm is used)</p>
+</dd>
+<dt><strong>tel_alt, tel_az: Quantity, shape (n_events, 2)</strong></dt><dd><p>telescope pointing</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>numpy.ndarray, shape (n_events, 2)</dt><dd><p>sign (+1 or -1) of the disp of each telescope</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="sst1mpipe.stereo.choose_axes_crossing_disp_signs">
+<span class="sig-prename descclassname"><span class="pre">sst1mpipe.stereo.</span></span><span class="sig-name descname"><span class="pre">choose_axes_crossing_disp_signs</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">fov_lon</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fov_lat</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">psi</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">disp</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#sst1mpipe.stereo.choose_axes_crossing_disp_signs" title="Link to this definition"></a></dt>
+<dd><p>Disp signs of the two telescopes of events by the crossing of the major axes: each telescope takes
+the sign pointing from its image centroid towards the crossing of the two major axes.</p>
+<p>The images are in the telescope frame: both telescopes are assumed to point to the same direction.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>fov_lon, fov_lat, psi: Quantity, shape (n_events, 2)</strong></dt><dd><p>Hillas parameters in the telescope frame</p>
+</dd>
+<dt><strong>disp: Quantity, shape (n_events, 2)</strong></dt><dd><p>predicted (signed) disp</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>numpy.ndarray, shape (n_events, 2)</dt><dd><p>sign (+1 or -1) of the disp of each telescope; the predicted sign if the axes are parallel</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="event_stream.html" class="btn btn-neutral float-left" title="Stream of the processed events" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="camera_event_type.html" class="btn btn-neutral float-right" title="Trigger type of the camera events" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2024, SST-1M collaboration.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
