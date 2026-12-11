@@ -132,6 +132,7 @@ sst1mpipe-apply-models = "sst1mpipe.scripts.sst1mpipe_apply_models_tool:main"
 sst1mpipe-optimize-event-selection = "sst1mpipe.scripts.optimize_event_selection:main"
 sst1mpipe-compute-irf = "sst1mpipe.scripts.compute_irf:main"
 sst1mpipe-plot-irfs = "sst1mpipe.scripts.sst1mpipe_plot_irfs_tool:main"
+sst1mpipe-time-to-detection = "sst1mpipe.scripts.sst1mpipe_time_to_detection_tool:main"
 
 # EventSource implementations found by ctapipe.io.EventSource
 [project.entry-points.ctapipe_io]

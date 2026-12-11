@@ -148,19 +148,21 @@ def test_apply_models_one_telescope(models, dl1_files, tmp_path):
 
 
 
-def test_plot_irfs(models, dl1_files, tmp_path):
-    """IRFs (cuts of the Crab paper: few events) of the DL2 of the models with the sst1mpipe IRF tools, and their figures"""
+@pytest.fixture(scope="module")
+def irfs(models, dl1_files, tmp_path_factory):
+    """
+    IRFs (cuts of the Crab paper: few events) of the DL2 of the models with the sst1mpipe IRF tools: (IRF
+    directory: cuts.fits, irf_point_like.fits.gz, benchmarks_point_like.fits.gz; DL2 directory)
+    """
     from astropy.table import QTable
     from pyirf.spectral import CRAB_MAGIC_JHEAP2015
 
     from sst1mpipe.resources import CONFIG_DIR
     from sst1mpipe.scripts.compute_irf import SST1MIrfTool
     from sst1mpipe.scripts.optimize_event_selection import SST1MEventSelectionOptimizer
-    from sst1mpipe.scripts.sst1mpipe_plot_irfs_tool import PlotIRFs
 
-    def plot_irfs(argv):
-        assert run_tool(PlotIRFs(), argv=argv, raises=True) == 0
 
+    tmp_path = tmp_path_factory.mktemp("irfs")
     directory, _ = models
     reconstructors = [arg for path in sorted((directory / "nsb100").glob("*.pkl")) for arg in ("-r", str(path))]
     dl2 = tmp_path / "dl2"
@@ -207,7 +209,17 @@ def test_plot_irfs(models, dl1_files, tmp_path):
     for cls, hdu in ((EffectiveAreaTable2D, "EFFECTIVE AREA"), (EnergyDispersion2D, "ENERGY DISPERSION"),
                      (RadMax2D, "RAD_MAX"), (Background2D, "BACKGROUND")):
         assert np.nanmax(cls.read(irf / "irf_point_like.fits.gz", hdu=hdu).data) > 0
+    return irf, dl2
 
+
+def test_plot_irfs(irfs, tmp_path):
+    """Figures of the IRFs, with references"""
+    from sst1mpipe.scripts.sst1mpipe_plot_irfs_tool import PlotIRFs
+
+    def plot_irfs(argv):
+        assert run_tool(PlotIRFs(), argv=argv, raises=True) == 0
+
+    irf, dl2 = irfs
     plot_irfs(["--irf", f"stereo={irf}", "--dl2", f"stereo={dl2}", "-o", str(tmp_path / "plots")])
     names = {path.stem for path in (tmp_path / "plots").glob("*.png")}
     assert names == {"effective_area", "effective_area_protons", "energy_bias", "energy_resolution", "angular_resolution",
@@ -387,6 +399,45 @@ def test_instrument_sensitivities(name):
     np.testing.assert_allclose(row["ENERGY_FLUX_SENSITIVITY"].ravel().to_value("erg cm-2 s-1"), expected, rtol=1e-6)
     assert np.all((row["ENERG_LO"].ravel() < energy) & (energy < row["ENERG_HI"].ravel()))
 
+
+def test_time_to_detection():
+    """Time to detection: Li & Ma, at least 10 signal events, signal at least 5 % of the background"""
+    from sst1mpipe.performance.detection import time_to_detection
+
+    rate = u.Unit("s-1")
+    # significance limited: the time scales as 1 / rate
+    time = time_to_detection(0.01 * rate, 0.1 * rate)
+    assert time.unit == u.h and 0 < time.value < np.inf
+    assert u.isclose(time_to_detection(0.02 * rate, 0.2 * rate), time / 2)
+    # time to 5 sigma for large counts: s t / sqrt(b t (1 + alpha)) ~ 5 (alpha = 1 / 5)
+    approximate = (25 * 0.1 * 1.2 / 0.01**2) * u.s
+    assert 0.8 < (time / approximate).to_value(u.one) < 1.2
+    # without background: 10 signal events
+    assert u.isclose(time_to_detection(0.01 * rate, 0 * rate), (10 / 0.01) * u.s)
+    # signal below 5 % of the background, no signal: never
+    assert np.isinf(time_to_detection(0.004 * rate, 0.1 * rate))
+    assert np.isinf(time_to_detection(0 * rate, 0.1 * rate))
+
+
+def test_time_to_detection_tool(irfs, tmp_path, capsys):
+    """sst1mpipe-time-to-detection with the IRFs of the test models: table and figure"""
+    from sst1mpipe.performance.detection import detection_rates, source_spectrum, time_to_detection_table
+    from sst1mpipe.scripts.sst1mpipe_time_to_detection_tool import main
+
+    irf, _ = irfs
+    rates = detection_rates(irf / "irf_point_like.fits.gz", source_spectrum("CRAB_HEGRA"))
+    assert len(rates.signal) == len(rates.background) == len(rates.energy_edges) - 1
+    assert np.all(rates.signal >= 0) and np.any(rates.signal > 0)
+    table = time_to_detection_table(irf / "irf_point_like.fits.gz", ["CRAB_HEGRA", "MRK421_VERITAS_LOW"], [1, 10])
+    assert len(table) == 4 and np.all(table["time"] > 0)
+    # the time to detection grows with the minimum energy
+    crab = table[table["source"] == "CRAB_HEGRA"]
+    assert crab["time"][1] >= crab["time"][0]
+    main(["--irf", str(irf), "--source", "CRAB_HEGRA", "-o", str(tmp_path / "time.png")])
+    assert "CRAB_HEGRA" in capsys.readouterr().out
+    assert (tmp_path / "time.png").is_file()
+    with pytest.raises(ValueError, match="Unknown source"):
+        source_spectrum("NOT_A_SOURCE")
 
 @pytest.mark.parametrize("site, zenith, minimum", [("north", 20, 1.576e-13), ("south", 20, 9.324e-14),
                                                    ("north", 60, 2.739e-13), ("south", 60, 1.697e-13)])
