@@ -282,9 +282,9 @@ The DL3 files of ``sst1mpipe-dl2-dl3`` are analysed with gammapy (point-like IRF
 
 See e.g.
 
-* `Tutorial on 1D spectral analysis <https://docs.gammapy.org/1.2/tutorials/analysis-1d/spectral_analysis.html>`_
+* `Tutorial on 1D spectral analysis <https://docs.gammapy.org/stable/tutorials/analysis-1d/spectral_analysis.html>`_
 
-* `Tutorial on 2D ring background map <https://docs.gammapy.org/1.2/tutorials/analysis-2d/ring_background.html>`_
+* `Tutorial on 2D ring background map <https://docs.gammapy.org/stable/tutorials/analysis-2d/ring_background.html>`_
 
 A joint analysis of several nights needs the index files of all their DL3 files:
 
