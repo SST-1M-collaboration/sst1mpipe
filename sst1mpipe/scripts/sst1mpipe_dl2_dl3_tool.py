@@ -20,7 +20,8 @@ from astropy.table import Table, join
 from astropy.time import Time
 from ctapipe.core import Tool
 from ctapipe.core.traits import Bool, Path, Unicode, flag
-from ctapipe.io import TableLoader
+from ctapipe.containers import PointingMode
+from ctapipe.io import TableLoader, read_table
 from ctapipe.irf import OptimizationResult
 
 from sst1mpipe.io.dl3 import (
@@ -133,6 +134,8 @@ class DL2ToDL3(Tool):
         with TableLoader(self.input_url) as loader:
             subarray = loader.subarray
             events = self._events(loader)
+        scheduling_blocks = read_table(self.input_url, "/configuration/observation/scheduling_block")
+        pointing_modes = dict(zip(scheduling_blocks["sb_id"], scheduling_blocks["pointing_mode"], strict=True))
         location = subarray.reference_location
         geometry, energy = self.geometry_reconstructor, self.energy_reconstructor
         self.dl3_files = []
@@ -179,7 +182,8 @@ class DL2ToDL3(Tool):
             if target is not None:
                 meta["RA_OBJ"] = (target.ra.to_value(u.deg), "[deg] Right ascension of the target")
                 meta["DEC_OBJ"] = (target.dec.to_value(u.deg), "[deg] Declination of the target")
-            fill_events_header(events_extension.header, obs_id, location, pointing, start, stop, meta)
+            obs_mode = PointingMode(pointing_modes[observation["sb_id"][0]])
+            fill_events_header(events_extension.header, obs_id, obs_mode, location, pointing, start, stop, meta)
             hdus = [
                 events_extension,
                 gti_hdu(start, stop),

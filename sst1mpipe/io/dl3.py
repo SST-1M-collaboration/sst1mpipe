@@ -19,6 +19,7 @@ from astropy.coordinates import AltAz, SkyCoord
 from astropy.io import fits
 from astropy.table import QTable, Table
 from astropy.time import Time
+from ctapipe.containers import PointingMode
 from ctapipe.core import QualityQuery
 from gammapy.utils.time import time_ref_to_dict, time_relative_to_ref
 from pyirf.cuts import evaluate_binned_cut
@@ -153,7 +154,11 @@ def events_hdu(event_id, time, energy, alt, az, gammaness, location, multiplicit
     return fits.BinTableHDU(table, name="EVENTS")
 
 
-def fill_events_header(header, obs_id, location, pointing, start, stop, meta):
+#: GADF OBS_MODE of the pointing modes of the scheduling blocks
+_OBS_MODES = {PointingMode.TRACK: "POINTING", PointingMode.DRIFT: "DRIFT"}
+
+
+def fill_events_header(header, obs_id, obs_mode, location, pointing, start, stop, meta):
     """
     Mandatory header keywords of the ``EVENTS`` HDU (GADF events/events): observation, times, pointing,
     location, ``ORIGIN``, ``TELESCOP``, ``INSTRUME``, ``CREATOR`` (defaults, overridden by ``meta``)
@@ -162,6 +167,7 @@ def fill_events_header(header, obs_id, location, pointing, start, stop, meta):
     ----------
     header: astropy.io.fits.Header, of the ``EVENTS`` HDU
     obs_id: int
+    obs_mode: ctapipe.containers.PointingMode, of the scheduling block (TRACK: ``POINTING``, DRIFT: ``DRIFT``)
     location: astropy.coordinates.EarthLocation, of the array
     pointing: SkyCoord (ICRS) of the pointing
     start, stop: astropy.time.Time, of the good time interval
@@ -170,17 +176,17 @@ def fill_events_header(header, obs_id, location, pointing, start, stop, meta):
     """
     _fill_gadf_dl3_header(header, "EVENTS")
     header["OBS_ID"] = (int(obs_id), "Observation identifier")
-    header["OBS_MODE"] = ("POINTING", "Observation mode (wobble: pointing)")
+    if obs_mode not in _OBS_MODES:
+        raise ValueError(f"OBS_ID {obs_id}: no GADF OBS_MODE for the pointing mode {obs_mode!r}")
+    header["OBS_MODE"] = (_OBS_MODES[obs_mode], "Observation mode")
     _fill_dl3_time_header(header)
     livetime = (stop - start).to_value(u.s)
     header["TSTART"] = (seconds_since_reference(start), "[s] Start of the observation")
     header["TSTOP"] = (seconds_since_reference(stop), "[s] End of the observation")
     header["TELAPSE"] = (livetime, "[s] TSTOP - TSTART")
     # human readable times, in the time system TIMESYS
-    for key, time in (("OBS", start), ("END", stop)):
-        date, clock = time.tt.isot.split("T")
-        header[f"DATE-{key}"] = (date, "Date (TT)")
-        header[f"TIME-{key}"] = (clock, "Time (TT)")
+    header["DATE-OBS"], header["TIME-OBS"] = start.tt.isot.split("T")
+    header["DATE-END"], header["TIME-END"] = stop.tt.isot.split("T")
     header["DATE-BEG"] = (start.tt.isot, "Start of the observation (TT)")
     header["ONTIME"] = (livetime, "[s] Total good time")
     # TODO: dead time of the cameras, GTI of the observation (issue #252)
