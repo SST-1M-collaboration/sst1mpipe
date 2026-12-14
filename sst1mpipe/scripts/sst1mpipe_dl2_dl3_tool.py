@@ -12,21 +12,23 @@ files of all the DL3 files of the output directory (``hdu-index.fits.gz``, ``obs
     from gammapy.data import DataStore
     observations = DataStore.from_dir("dl3/").get_observations(required_irf="point-like")
 """
+import operator
+
 import astropy.units as u
 import numpy as np
 from astropy.coordinates import AltAz, SkyCoord
 from astropy.io import fits
 from astropy.table import Table, join
 from astropy.time import Time
-from ctapipe.core import Tool
+from ctapipe.core import QualityQuery, Tool
 from ctapipe.core.traits import Bool, Path, Unicode, flag
 from ctapipe.containers import PointingMode
 from ctapipe.io import TableLoader, read_table
 from ctapipe.irf import OptimizationResult
+from pyirf.cuts import evaluate_binned_cut
 
 from sst1mpipe.io.dl3 import (
     events_hdu,
-    event_selection,
     fill_events_header,
     create_gti_hdu,
     irf_hdus,
@@ -37,11 +39,29 @@ from sst1mpipe.io.dl3 import (
 
 __all__ = ["DL2ToDL3"]
 
+#: GADF OBS_MODE of the pointing modes of the scheduling blocks
+_OBS_MODES = {PointingMode.TRACK: "POINTING", PointingMode.DRIFT: "DRIFT"}
+
 
 def _circular_mean(angles):
     """Mean of angles (deg) on the circle"""
     radians = np.deg2rad(angles)
     return np.rad2deg(np.arctan2(np.mean(np.sin(radians)), np.mean(np.cos(radians)))) % 360
+
+
+def _select_events(events, cuts, energy_column, gammaness_column):
+    """
+    Mask of the events passing the cuts of ``ctapipe-optimize-event-selection``
+    (`ctapipe.irf.OptimizationResult`): quality criteria, valid energy range, gammaness cut of their
+    reconstructed energy bin (the direction cut, ``RAD_MAX``, is applied by the analysis)
+    """
+    criteria = [criterion for criterion in cuts.quality_query.quality_criteria if criterion != (" ", " ")]
+    mask = QualityQuery(quality_criteria=criteria).get_table_mask(events) if criteria else np.ones(len(events), bool)
+    energy = u.Quantity(events[energy_column], u.TeV)
+    mask &= np.isfinite(energy) & np.isfinite(np.asarray(events[gammaness_column], dtype=float))
+    mask &= (energy >= u.Quantity(cuts.valid_energy.min, u.TeV).min()) & (energy <= u.Quantity(cuts.valid_energy.max, u.TeV).max())
+    gh = evaluate_binned_cut(np.asarray(events[gammaness_column], dtype=float), energy, cuts.gh_cuts, operator.ge)
+    return mask & gh
 
 
 def _target(observation):
@@ -145,7 +165,7 @@ class DL2ToDL3(Tool):
             irf_directory = select_irf_directory(self.irf_directory, zenith * u.deg)
             cuts = OptimizationResult.read(irf_directory / "cuts.fits")
             gammaness = f"{cuts.clf_prefix}_prediction"
-            selected = observation[event_selection(observation, cuts, f"{energy}_energy", gammaness)]
+            selected = observation[_select_events(observation, cuts, f"{energy}_energy", gammaness)]
             self.log.info("obs_id %d: %d / %d events, IRFs of %s (zenith %.1f deg)", obs_id, len(selected),
                           len(observation), irf_directory, zenith)
 
@@ -154,11 +174,11 @@ class DL2ToDL3(Tool):
             # telescopes of the reconstruction of the direction (MULTIP)
             multiplicity = (np.sum(np.asarray(selected[f"{geometry}_telescopes"]), axis=1)
                             if f"{geometry}_telescopes" in selected.colnames else None)
-            events_extension = events_hdu(
-                selected["event_id"], selected["time"], u.Quantity(selected[f"{energy}_energy"], u.TeV),
-                u.Quantity(selected[f"{geometry}_alt"], u.deg), u.Quantity(selected[f"{geometry}_az"], u.deg),
-                selected[gammaness], location, multiplicity,
-            )
+            direction = SkyCoord(alt=u.Quantity(selected[f"{geometry}_alt"], u.deg),
+                                 az=u.Quantity(selected[f"{geometry}_az"], u.deg),
+                                 frame=AltAz(obstime=Time(selected["time"]), location=location))
+            events_extension = events_hdu(np.asarray(selected["event_id"]), u.Quantity(selected[f"{energy}_energy"], u.TeV),
+                                          direction, np.asarray(selected[gammaness]), multiplicity)
             middle = start + (stop - start) / 2
             alt, az = np.nanmean(observation["pointing_alt"]), _circular_mean(observation["pointing_az"])
             pointing = SkyCoord(alt=alt * u.deg, az=az * u.deg, frame=AltAz(obstime=middle, location=location)).icrs
@@ -182,7 +202,10 @@ class DL2ToDL3(Tool):
             if target is not None:
                 meta["RA_OBJ"] = (target.ra.to_value(u.deg), "[deg] Right ascension of the target")
                 meta["DEC_OBJ"] = (target.dec.to_value(u.deg), "[deg] Declination of the target")
-            obs_mode = PointingMode(pointing_modes[observation["sb_id"][0]])
+            pointing_mode = PointingMode(pointing_modes[observation["sb_id"][0]])
+            if pointing_mode not in _OBS_MODES:
+                raise ValueError(f"obs_id {obs_id}: no GADF OBS_MODE for the pointing mode {pointing_mode!r}")
+            obs_mode = _OBS_MODES[pointing_mode]
             fill_events_header(events_extension.header, obs_id, obs_mode, location, pointing, start, stop, meta)
             hdus = [
                 events_extension,

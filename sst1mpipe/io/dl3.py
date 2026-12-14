@@ -9,20 +9,15 @@ energy, direction, gammaness), the good time interval (``GTI``), the pointing (`
 IRFs (``EFFECTIVE AREA``, ``ENERGY DISPERSION``, ``RAD_MAX``, ``BACKGROUND``). The index files
 (``hdu-index.fits.gz``: ``HDU_INDEX``, ``obs-index.fits.gz``: ``OBS_INDEX``) are made by `write_index`.
 """
-import operator
 import re
 from pathlib import Path
 
 import astropy.units as u
 import numpy as np
-from astropy.coordinates import AltAz, SkyCoord
 from astropy.io import fits
 from astropy.table import QTable, Table
 from astropy.time import Time
-from ctapipe.containers import PointingMode
-from ctapipe.core import QualityQuery
 from gammapy.utils.time import time_ref_to_dict, time_relative_to_ref
-from pyirf.cuts import evaluate_binned_cut
 
 import sst1mpipe
 
@@ -31,7 +26,6 @@ __all__ = [
     "GADF_HDUVERS",
     "IRF_HDUS",
     "TIME_REFERENCE",
-    "event_selection",
     "events_hdu",
     "fill_events_header",
     "create_gti_hdu",
@@ -73,21 +67,6 @@ def select_irf_directory(directory, zenith):
     return zeniths[min(zeniths, key=lambda z: abs(z - zenith))]
 
 
-def event_selection(events, cuts, energy_column, gammaness_column):
-    """
-    Mask of the events passing the cuts of ``ctapipe-optimize-event-selection``
-    (`ctapipe.irf.OptimizationResult`): quality criteria, valid energy range, gammaness cut of their
-    reconstructed energy bin (the direction cut, ``RAD_MAX``, is applied by the analysis)
-    """
-    criteria = [criterion for criterion in cuts.quality_query.quality_criteria if criterion != (" ", " ")]
-    mask = QualityQuery(quality_criteria=criteria).get_table_mask(events) if criteria else np.ones(len(events), bool)
-    energy = u.Quantity(events[energy_column], u.TeV)
-    mask &= np.isfinite(energy) & np.isfinite(np.asarray(events[gammaness_column], dtype=float))
-    mask &= (energy >= u.Quantity(cuts.valid_energy.min, u.TeV).min()) & (energy <= u.Quantity(cuts.valid_energy.max, u.TeV).max())
-    gh = evaluate_binned_cut(np.asarray(events[gammaness_column], dtype=float), energy, cuts.gh_cuts, operator.ge)
-    return mask & gh
-
-
 def seconds_since_reference(time):
     """Seconds since `TIME_REFERENCE`: the TIME / START / STOP / TSTART / TSTOP values of the DL3 files"""
     return time_relative_to_ref(Time(time), time_ref_to_dict(TIME_REFERENCE)).to_value(u.s)
@@ -121,7 +100,7 @@ def _fill_location_header(header, location):
     header["ALTITUDE"] = (geodetic.height.to_value(u.m), "[m] Altitude of the array")
 
 
-def events_hdu(event_id, time, energy, alt, az, gammaness, location, multiplicity=None):
+def events_hdu(event_id, energy, direction, gammaness, multiplicity=None):
     """
     ``EVENTS`` HDU of one observation (GADF events/events), columns only (header: `fill_events_header`):
     the mandatory ``EVENT_ID``, ``TIME``, ``RA``, ``DEC``, ``ENERGY`` and the optional ``ALT``, ``AZ``,
@@ -130,32 +109,25 @@ def events_hdu(event_id, time, energy, alt, az, gammaness, location, multiplicit
     Parameters
     ----------
     event_id: array of int
-    time: astropy.time.Time, of the events
     energy: Quantity, reconstructed energy
-    alt, az: Quantity, reconstructed direction
+    direction: SkyCoord in an AltAz frame (obstime: times of the events, location of the array),
+        reconstructed direction
     gammaness: array of float
-    location: astropy.coordinates.EarthLocation, of the array
     multiplicity: array of int, optional, number of telescopes of the reconstruction
     """
-    time = Time(time)
-    altaz = SkyCoord(alt=alt, az=az, frame=AltAz(obstime=time, location=location))
-    icrs = altaz.icrs
+    icrs = direction.icrs
     table = Table()
     table["EVENT_ID"] = np.asarray(event_id, dtype=np.int64)
-    table["TIME"] = u.Quantity(seconds_since_reference(time), u.s)
+    table["TIME"] = u.Quantity(seconds_since_reference(direction.obstime), u.s)
     table["RA"] = icrs.ra.to(u.deg)
     table["DEC"] = icrs.dec.to(u.deg)
     table["ENERGY"] = u.Quantity(energy, u.TeV)
-    table["ALT"] = altaz.alt.to(u.deg)
-    table["AZ"] = altaz.az.to(u.deg)
+    table["ALT"] = direction.alt.to(u.deg)
+    table["AZ"] = direction.az.to(u.deg)
     table["GAMMANESS"] = np.asarray(gammaness, dtype=np.float32)
     if multiplicity is not None:
         table["MULTIP"] = np.asarray(multiplicity, dtype=np.int16)
     return fits.BinTableHDU(table, name="EVENTS")
-
-
-#: GADF OBS_MODE of the pointing modes of the scheduling blocks
-_OBS_MODES = {PointingMode.TRACK: "POINTING", PointingMode.DRIFT: "DRIFT"}
 
 
 def fill_events_header(header, obs_id, obs_mode, location, pointing, start, stop, meta, deadc=1.0):
@@ -167,7 +139,7 @@ def fill_events_header(header, obs_id, obs_mode, location, pointing, start, stop
     ----------
     header: astropy.io.fits.Header, of the ``EVENTS`` HDU
     obs_id: int
-    obs_mode: ctapipe.containers.PointingMode, of the scheduling block (TRACK: ``POINTING``, DRIFT: ``DRIFT``)
+    obs_mode: str, GADF observation mode (``POINTING``, ``DRIFT``, ...)
     location: astropy.coordinates.EarthLocation, of the array
     pointing: SkyCoord (ICRS) of the pointing
     start, stop: astropy.time.Time, of the good time interval
@@ -177,9 +149,7 @@ def fill_events_header(header, obs_id, obs_mode, location, pointing, start, stop
     """
     _fill_gadf_dl3_header(header, "EVENTS")
     header["OBS_ID"] = (int(obs_id), "Observation identifier")
-    if obs_mode not in _OBS_MODES:
-        raise ValueError(f"OBS_ID {obs_id}: no GADF OBS_MODE for the pointing mode {obs_mode!r}")
-    header["OBS_MODE"] = (_OBS_MODES[obs_mode], "Observation mode")
+    header["OBS_MODE"] = (obs_mode, "Observation mode")
     _fill_dl3_time_header(header)
     ontime = (stop - start).to_value(u.s)
     header["TSTART"] = (seconds_since_reference(start), "[s] Start of the observation")
