@@ -29,7 +29,7 @@ __all__ = [
     "events_hdu",
     "fill_events_header",
     "create_gti_hdu",
-    "irf_hdus",
+    "read_irf_hdus_from_file",
     "obs_index_table",
     "pointing_hdu",
     "seconds_since_reference",
@@ -198,7 +198,7 @@ def pointing_hdu(altaz):
     return hdu
 
 
-def irf_hdus(irf_file):
+def read_irf_hdus_from_file(irf_file):
     """The HDUs `IRF_HDUS` of a file of ``ctapipe-compute-irf`` (those found)"""
     with fits.open(irf_file) as hdul:
         return [hdul[name].copy() for name in IRF_HDUS if name in hdul]

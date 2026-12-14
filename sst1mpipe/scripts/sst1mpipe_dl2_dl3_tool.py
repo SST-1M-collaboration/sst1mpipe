@@ -31,7 +31,7 @@ from sst1mpipe.io.dl3 import (
     events_hdu,
     fill_events_header,
     create_gti_hdu,
-    irf_hdus,
+    read_irf_hdus_from_file,
     pointing_hdu,
     select_irf_directory,
     write_index,
@@ -212,7 +212,7 @@ class DL2ToDL3(Tool):
                 create_gti_hdu(start, stop),
                 pointing_hdu(SkyCoord(alt=observation["pointing_alt"] * u.deg, az=observation["pointing_az"] * u.deg,
                                       frame=AltAz(obstime=time, location=location))),
-                *irf_hdus(irf_directory / "irf_point_like.fits.gz"),
+                *read_irf_hdus_from_file(irf_directory / "irf_point_like.fits.gz"),
             ]
             path = self.output_dir / f"SST1M_{obs_id}.dl3.fits.gz"
             fits.HDUList([fits.PrimaryHDU(), *hdus]).writeto(path, overwrite=self.overwrite)
