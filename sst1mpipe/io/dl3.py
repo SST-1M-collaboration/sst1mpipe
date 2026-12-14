@@ -39,7 +39,8 @@ __all__ = [
 
 #: HDUs of the point-like IRFs of ctapipe-compute-irf copied to the DL3 files
 IRF_HDUS = ["EFFECTIVE AREA", "ENERGY DISPERSION", "RAD_MAX", "BACKGROUND"]
-#: reference of the times of the DL3 files (MJDREF, TT)
+#: reference of the times of the DL3 files (MJDREF, TT): 2001-01-01, the convention of Fermi-LAT, CTAO and gammapy;
+#: any value is valid since it is written in the headers, but all the DL3 files of an index must share it
 TIME_REFERENCE = Time(51910, format="mjd", scale="tt")
 #: HDUDOC and HDUVERS of the GADF specification
 GADF_HDUDOC = "https://github.com/open-gamma-ray-astro/gamma-astro-data-formats"
