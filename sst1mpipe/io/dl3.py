@@ -89,7 +89,7 @@ def seconds_since_reference(time):
     return time_relative_to_ref(Time(time), time_ref_to_dict(TIME_REFERENCE)).to_value(u.s)
 
 
-def _time_header(header):
+def _fill_dl3_time_header(header):
     """Reference time of the TIME / START / STOP / TSTART / TSTOP values (GADF general/time)"""
     reference = time_ref_to_dict(TIME_REFERENCE)
     header["MJDREFI"] = (int(reference["MJDREFI"]), "[d] Integer part of the time reference MJD")
@@ -99,7 +99,7 @@ def _time_header(header):
     header["TIMEREF"] = ("TOPOCENTER", "Time reference")
 
 
-def _gadf_header(header, hduclas1, hduclas2=None):
+def _fill_gadf_dl3_header(header, hduclas1, hduclas2=None):
     """HDUCLASS, HDUDOC, HDUVERS, HDUCLAS1 (and HDUCLAS2) of the GADF specification"""
     header["HDUCLASS"] = ("GADF", "Gamma Astro Data Formats")
     header["HDUDOC"] = GADF_HDUDOC  # no comment: the URL fills the card
@@ -109,7 +109,7 @@ def _gadf_header(header, hduclas1, hduclas2=None):
         header["HDUCLAS2"] = (hduclas2, "Type of HDU")
 
 
-def _location_header(header, location):
+def _fill_location_header(header, location):
     """Earth location of the observatory (GEOLON, GEOLAT, ALTITUDE, as gammapy)"""
     geodetic = location.geodetic
     header["GEOLON"] = (geodetic.lon.to_value(u.deg), "[deg] Longitude of the array")
@@ -158,10 +158,10 @@ def events_hdu(events, obs_id, location, pointing, start, stop, meta):
         table["MULTIP"] = np.asarray(events["multiplicity"], dtype=np.int16)
     hdu = fits.BinTableHDU(table, name="EVENTS")
     header = hdu.header
-    _gadf_header(header, "EVENTS")
+    _fill_gadf_dl3_header(header, "EVENTS")
     header["OBS_ID"] = (int(obs_id), "Observation identifier")
     header["OBS_MODE"] = ("POINTING", "Observation mode (wobble: pointing)")
-    _time_header(header)
+    _fill_dl3_time_header(header)
     livetime = (stop - start).to_value(u.s)
     header["TSTART"] = (seconds_since_reference(start), "[s] Start of the observation")
     header["TSTOP"] = (seconds_since_reference(stop), "[s] End of the observation")
@@ -180,7 +180,7 @@ def events_hdu(events, obs_id, location, pointing, start, stop, meta):
     header["DEC_PNT"] = (pointing.dec.to_value(u.deg), "[deg] Pointing declination")
     header["RADECSYS"] = ("ICRS", "Equatorial coordinate system")
     header["EQUINOX"] = (2000.0, "Equinox of the coordinates")
-    _location_header(header, location)
+    _fill_location_header(header, location)
     header["EUNIT"] = "TeV"
     header["ORIGIN"] = ("SST-1M Collaboration", "Organisation that created the file")
     header["TELESCOP"] = ("SST-1M", "Telescope")
@@ -196,8 +196,8 @@ def gti_hdu(start, stop):
     """``GTI`` HDU: one interval"""
     table = Table({"START": u.Quantity([seconds_since_reference(start)], u.s), "STOP": u.Quantity([seconds_since_reference(stop)], u.s)})
     hdu = fits.BinTableHDU(table, name="GTI")
-    _gadf_header(hdu.header, "GTI")
-    _time_header(hdu.header)
+    _fill_gadf_dl3_header(hdu.header, "GTI")
+    _fill_dl3_time_header(hdu.header)
     return hdu
 
 
@@ -208,9 +208,9 @@ def pointing_hdu(time, alt, az, location):
     table = QTable({"TIME": u.Quantity(seconds_since_reference(time), u.s), "RA_PNT": altaz.icrs.ra.to(u.deg),
                     "DEC_PNT": altaz.icrs.dec.to(u.deg), "ALT_PNT": altaz.alt.to(u.deg), "AZ_PNT": altaz.az.to(u.deg)})
     hdu = fits.BinTableHDU(table, name="POINTING")
-    _gadf_header(hdu.header, "POINTING")
-    _time_header(hdu.header)
-    _location_header(hdu.header, location)
+    _fill_gadf_dl3_header(hdu.header, "POINTING")
+    _fill_dl3_time_header(hdu.header)
+    _fill_location_header(hdu.header, location)
     return hdu
 
 
@@ -282,7 +282,7 @@ def obs_index_table(dl3_files):
     table["QUALITY"] = np.full(len(rows), -1, dtype=np.int16)  # unknown
     table.meta["EXTNAME"] = "OBS_INDEX"
     header = fits.Header()
-    _gadf_header(header, "INDEX", "OBS")
+    _fill_gadf_dl3_header(header, "INDEX", "OBS")
     if rows:
         for key in ("MJDREFI", "MJDREFF", "TIMEUNIT", "TIMESYS", "TIMEREF", "GEOLON", "GEOLAT", "ALTITUDE",
                     "TELESCOP", "ORIGIN"):
@@ -313,7 +313,7 @@ def write_index(dl3_files, directory):
     hdu_table["SIZE"].unit = u.byte
     hdu_table.meta["EXTNAME"] = "HDU_INDEX"
     header = fits.Header()
-    _gadf_header(header, "INDEX", "HDU")
+    _fill_gadf_dl3_header(header, "INDEX", "HDU")
     hdu_table.meta.update(header)
     hdu_table.write(directory / "hdu-index.fits.gz", overwrite=True)
     obs_index_table(dl3_files).write(directory / "obs-index.fits.gz", overwrite=True)
