@@ -30,7 +30,7 @@ __all__ = [
     "fill_events_header",
     "create_gti_hdu",
     "read_irf_hdus_from_file",
-    "obs_index_table",
+    "create_obs_index_table",
     "pointing_hdu",
     "seconds_since_reference",
     "select_irf_directory",
@@ -239,7 +239,7 @@ _OBS_COLUMNS = [
 ]
 
 
-def obs_index_table(dl3_files):
+def create_obs_index_table(dl3_files):
     """
     Observation index (GADF data_storage/obs_index, HDU ``OBS_INDEX``) of DL3 files, from their
     ``EVENTS`` headers: the required columns ``OBS_ID``, ``OBS_MODE``, ``RA_PNT``, ``DEC_PNT``,
@@ -280,7 +280,7 @@ def write_index(dl3_files, directory):
     """
     Index files (GADF data_storage) of DL3 files with their point-like IRFs (``RAD_MAX``, 2D
     background), in ``directory``, paths relative to it: ``hdu-index.fits.gz`` (``HDU_INDEX``) and
-    ``obs-index.fits.gz`` (``OBS_INDEX``, `obs_index_table`)
+    ``obs-index.fits.gz`` (``OBS_INDEX``, `create_obs_index_table`)
 
     Returns
     -------
@@ -300,5 +300,5 @@ def write_index(dl3_files, directory):
     _fill_gadf_dl3_header(header, "INDEX", "HDU")
     hdu_table.meta.update(header)
     hdu_table.write(directory / "hdu-index.fits.gz", overwrite=True)
-    obs_index_table(dl3_files).write(directory / "obs-index.fits.gz", overwrite=True)
+    create_obs_index_table(dl3_files).write(directory / "obs-index.fits.gz", overwrite=True)
     return DataStore.from_dir(directory)
