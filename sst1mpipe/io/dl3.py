@@ -23,6 +23,8 @@ from ctapipe.core import QualityQuery
 from gammapy.utils.time import time_ref_to_dict, time_relative_to_ref
 from pyirf.cuts import evaluate_binned_cut
 
+import sst1mpipe
+
 __all__ = [
     "GADF_HDUDOC",
     "GADF_HDUVERS",
@@ -117,12 +119,6 @@ def _fill_location_header(header, location):
     header["ALTITUDE"] = (geodetic.height.to_value(u.m), "[m] Altitude of the array")
 
 
-def _creator():
-    import sst1mpipe
-
-    return f"sst1mpipe {sst1mpipe.__version__}"
-
-
 def events_hdu(events, obs_id, location, pointing, start, stop, meta):
     """
     ``EVENTS`` HDU of one observation (GADF events/events): the mandatory columns ``EVENT_ID``,
@@ -185,7 +181,7 @@ def events_hdu(events, obs_id, location, pointing, start, stop, meta):
     header["ORIGIN"] = ("SST-1M Collaboration", "Organisation that created the file")
     header["TELESCOP"] = ("SST-1M", "Telescope")
     header["INSTRUME"] = ("SST-1M", "Instrument")
-    header["CREATOR"] = (_creator(), "Software that created the file")
+    header["CREATOR"] = (f"sst1mpipe {sst1mpipe.__version__}", "Software that created the file")
     header["CREATED"] = (Time.now().utc.isot.split(".")[0], "Creation date (UTC)")
     for key, value in meta.items():
         header[key] = value
