@@ -24,6 +24,7 @@ from astropy.io import fits
 from astropy.table import join
 from astropy.time import Time
 from astroquery.simbad import Simbad
+from ctapipe.containers import CoordinateFrameType
 from ctapipe.coordinates import CameraFrame
 from ctapipe.image import camera_to_shower_coordinates
 from ctapipe.instrument import SubarrayDescription
@@ -32,6 +33,22 @@ from gammapy.data import DataStore
 
 from sst1mpipe.time import camera_clock_to_time
 from sst1mpipe.resources import SUBARRAY_FILE
+
+
+def get_sky_coordinates_from_observation_block_container(observation_block):
+    """
+    ICRS position of the target of an observation block (`ctapipe.containers.ObservationBlockContainer`,
+    or a table row with its ``subarray_pointing_*`` columns), None if not given in ICRS
+    """
+    try:
+        frame = CoordinateFrameType(observation_block["subarray_pointing_frame"])
+        lon = u.Quantity(observation_block["subarray_pointing_lon"], u.deg).to_value(u.deg)
+        lat = u.Quantity(observation_block["subarray_pointing_lat"], u.deg).to_value(u.deg)
+    except (KeyError, ValueError, TypeError, u.UnitConversionError):
+        return None
+    if frame is not CoordinateFrameType.ICRS or not np.isfinite([lon, lat]).all():
+        return None
+    return SkyCoord(ra=lon * u.deg, dec=lat * u.deg, frame="icrs")
 
 
 def get_target(file, force_pointing=False):

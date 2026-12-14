@@ -28,6 +28,7 @@ from ctapipe.irf import OptimizationResult
 from pyirf.cuts import evaluate_binned_cut
 from scipy.stats import circmean
 
+from sst1mpipe.utils import get_sky_coordinates_from_observation_block_container
 from sst1mpipe.io.dl3 import (
     events_hdu,
     fill_events_header,
@@ -57,23 +58,6 @@ def _select_events(events, cuts, energy_column, gammaness_column):
     mask &= (energy >= u.Quantity(cuts.valid_energy.min, u.TeV).min()) & (energy <= u.Quantity(cuts.valid_energy.max, u.TeV).max())
     gh = evaluate_binned_cut(np.asarray(events[gammaness_column], dtype=float), energy, cuts.gh_cuts, operator.ge)
     return mask & gh
-
-
-def _target(observation):
-    """ICRS position of the target of the observation (observation block), None if not in ICRS"""
-    from ctapipe.containers import CoordinateFrameType
-
-    names = ("subarray_pointing_frame", "subarray_pointing_lon", "subarray_pointing_lat")
-    if not all(name in observation.colnames for name in names):
-        return None
-    try:
-        frame = CoordinateFrameType(int(observation["subarray_pointing_frame"][0]))
-    except (ValueError, TypeError):
-        return None
-    lon, lat = observation["subarray_pointing_lon"][0], observation["subarray_pointing_lat"][0]
-    if frame is not CoordinateFrameType.ICRS or not np.isfinite([float(lon), float(lat)]).all():
-        return None
-    return SkyCoord(ra=u.Quantity(lon, u.deg), dec=u.Quantity(lat, u.deg), frame="icrs")
 
 
 class DL2ToDL3(Tool):
@@ -193,7 +177,7 @@ class DL2ToDL3(Tool):
             }
             if "target" in observation.colnames and str(observation["target"][0]):
                 meta["OBJECT"] = (str(observation["target"][0]), "Target of the observation")
-            target = _target(observation)
+            target = get_sky_coordinates_from_observation_block_container(observation[0])
             if target is not None:
                 meta["RA_OBJ"] = (target.ra.to_value(u.deg), "[deg] Right ascension of the target")
                 meta["DEC_OBJ"] = (target.dec.to_value(u.deg), "[deg] Declination of the target")

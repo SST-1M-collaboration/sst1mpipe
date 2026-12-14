@@ -543,3 +543,17 @@ def test_model_written_when_plots_fail(dl1_files, tmp_path, monkeypatch):
     assert run_tool(tool, argv=argv, raises=True) == 0
     assert (tmp_path / "energy_regressor.pkl").exists()
     assert tool.plots == []
+
+
+def test_get_sky_coordinates_from_observation_block_container():
+    """the target of an observation block in ICRS, None otherwise"""
+    from ctapipe.containers import CoordinateFrameType, ObservationBlockContainer
+
+    from sst1mpipe.utils import get_sky_coordinates_from_observation_block_container
+
+    block = ObservationBlockContainer(subarray_pointing_lon=83.63 * u.deg, subarray_pointing_lat=22.01 * u.deg,
+                                      subarray_pointing_frame=CoordinateFrameType.ICRS)
+    target = get_sky_coordinates_from_observation_block_container(block)
+    assert target.ra.deg == pytest.approx(83.63) and target.dec.deg == pytest.approx(22.01)
+    block.subarray_pointing_frame = CoordinateFrameType.ALTAZ
+    assert get_sky_coordinates_from_observation_block_container(block) is None

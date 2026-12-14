@@ -31,6 +31,7 @@ from .utils import (
     get_sources_in_dir,
     get_subarray,
     get_survived_ped_fraction,
+    get_sky_coordinates_from_observation_block_container,
     get_target,
     get_target_pos,
     get_tel_string,
