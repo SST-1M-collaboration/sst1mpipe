@@ -441,9 +441,12 @@ def test_dl2_dl3(models, irfs, observation_monitoring, tmp_path, with_monitoring
     argv = ["-i", str(dl2), "--irf-directory", str(irf_directories / "ze40"), "-o", str(output)]
     assert run_tool(DL2ToDL3(), argv=argv, raises=True) == 0
     from astropy.io import fits
+    from gadf_check import check_dl3_file, check_index
 
     dl3_files = sorted(output.glob("*.dl3.fits.gz"))
     assert len(dl3_files) == 1
+    assert check_dl3_file(dl3_files[0]) == []
+    assert check_index(output) == []
     header = fits.getheader(dl3_files[0], "EVENTS")
     assert header["INSTRUME"] == "SST-1M-1" and header["ORIGIN"] and header["CREATOR"].startswith("sst1mpipe-dl2-dl3")
     assert header["TIMESYS"] == "TT" and header["DATE-OBS"] and header["RA_OBJ"] == pytest.approx(header["RA_PNT"], abs=2)
