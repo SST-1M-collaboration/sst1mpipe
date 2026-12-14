@@ -28,7 +28,7 @@ from sst1mpipe.io.dl3 import (
     events_hdu,
     event_selection,
     fill_events_header,
-    gti_hdu,
+    create_gti_hdu,
     irf_hdus,
     pointing_hdu,
     select_irf_directory,
@@ -186,7 +186,7 @@ class DL2ToDL3(Tool):
             fill_events_header(events_extension.header, obs_id, obs_mode, location, pointing, start, stop, meta)
             hdus = [
                 events_extension,
-                gti_hdu(start, stop),
+                create_gti_hdu(start, stop),
                 pointing_hdu(time, observation["pointing_alt"], observation["pointing_az"], location),
                 *irf_hdus(irf_directory / "irf_point_like.fits.gz"),
             ]

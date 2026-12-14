@@ -34,7 +34,7 @@ __all__ = [
     "event_selection",
     "events_hdu",
     "fill_events_header",
-    "gti_hdu",
+    "create_gti_hdu",
     "irf_hdus",
     "obs_index_table",
     "pointing_hdu",
@@ -158,7 +158,7 @@ def events_hdu(event_id, time, energy, alt, az, gammaness, location, multiplicit
 _OBS_MODES = {PointingMode.TRACK: "POINTING", PointingMode.DRIFT: "DRIFT"}
 
 
-def fill_events_header(header, obs_id, obs_mode, location, pointing, start, stop, meta):
+def fill_events_header(header, obs_id, obs_mode, location, pointing, start, stop, meta, deadc=1.0):
     """
     Mandatory header keywords of the ``EVENTS`` HDU (GADF events/events): observation, times, pointing,
     location, ``ORIGIN``, ``TELESCOP``, ``INSTRUME``, ``CREATOR`` (defaults, overridden by ``meta``)
@@ -173,6 +173,7 @@ def fill_events_header(header, obs_id, obs_mode, location, pointing, start, stop
     start, stop: astropy.time.Time, of the good time interval
     meta: dict of header keywords (e.g. ``OBJECT``, ``RA_OBJ``, ``DEC_OBJ``, ``ORIGIN``, ``TELESCOP``,
         ``INSTRUME``, ``ALT_PNT``, ``AZ_PNT``)
+    deadc: float, dead time correction factor (LIVETIME / ONTIME), 1: no dead time
     """
     _fill_gadf_dl3_header(header, "EVENTS")
     header["OBS_ID"] = (int(obs_id), "Observation identifier")
@@ -180,18 +181,18 @@ def fill_events_header(header, obs_id, obs_mode, location, pointing, start, stop
         raise ValueError(f"OBS_ID {obs_id}: no GADF OBS_MODE for the pointing mode {obs_mode!r}")
     header["OBS_MODE"] = (_OBS_MODES[obs_mode], "Observation mode")
     _fill_dl3_time_header(header)
-    livetime = (stop - start).to_value(u.s)
+    ontime = (stop - start).to_value(u.s)
     header["TSTART"] = (seconds_since_reference(start), "[s] Start of the observation")
     header["TSTOP"] = (seconds_since_reference(stop), "[s] End of the observation")
-    header["TELAPSE"] = (livetime, "[s] TSTOP - TSTART")
+    header["TELAPSE"] = (ontime, "[s] TSTOP - TSTART")
     # human readable times, in the time system TIMESYS
     header["DATE-OBS"], header["TIME-OBS"] = start.tt.isot.split("T")
     header["DATE-END"], header["TIME-END"] = stop.tt.isot.split("T")
     header["DATE-BEG"] = (start.tt.isot, "Start of the observation (TT)")
-    header["ONTIME"] = (livetime, "[s] Total good time")
+    header["ONTIME"] = (ontime, "[s] Total good time")
     # TODO: dead time of the cameras, GTI of the observation (issue #252)
-    header["DEADC"] = (1.0, "Dead time correction factor (no dead time)")
-    header["LIVETIME"] = (livetime, "[s] ONTIME * DEADC")
+    header["DEADC"] = (deadc, "Dead time correction factor")
+    header["LIVETIME"] = (ontime * deadc, "[s] ONTIME * DEADC")
     header["RA_PNT"] = (pointing.ra.to_value(u.deg), "[deg] Pointing right ascension")
     header["DEC_PNT"] = (pointing.dec.to_value(u.deg), "[deg] Pointing declination")
     header["RADECSYS"] = ("ICRS", "Equatorial coordinate system")
@@ -207,7 +208,7 @@ def fill_events_header(header, obs_id, obs_mode, location, pointing, start, stop
         header[key] = value
 
 
-def gti_hdu(start, stop):
+def create_gti_hdu(start, stop):
     """``GTI`` HDU: one interval"""
     table = Table({"START": u.Quantity([seconds_since_reference(start)], u.s), "STOP": u.Quantity([seconds_since_reference(stop)], u.s)})
     hdu = fits.BinTableHDU(table, name="GTI")
