@@ -187,7 +187,8 @@ class DL2ToDL3(Tool):
             hdus = [
                 events_extension,
                 create_gti_hdu(start, stop),
-                pointing_hdu(time, observation["pointing_alt"], observation["pointing_az"], location),
+                pointing_hdu(SkyCoord(alt=observation["pointing_alt"] * u.deg, az=observation["pointing_az"] * u.deg,
+                                      frame=AltAz(obstime=time, location=location))),
                 *irf_hdus(irf_directory / "irf_point_like.fits.gz"),
             ]
             path = self.output_dir / f"SST1M_{obs_id}.dl3.fits.gz"

@@ -217,16 +217,14 @@ def create_gti_hdu(start, stop):
     return hdu
 
 
-def pointing_hdu(time, alt, az, location):
-    """``POINTING`` HDU: the pointing of the telescopes (alt/az, RA/Dec) at the times ``time``"""
-    time = Time(time)
-    altaz = SkyCoord(alt=u.Quantity(alt, u.deg), az=u.Quantity(az, u.deg), frame=AltAz(obstime=time, location=location))
-    table = QTable({"TIME": u.Quantity(seconds_since_reference(time), u.s), "RA_PNT": altaz.icrs.ra.to(u.deg),
+def pointing_hdu(altaz):
+    """``POINTING`` HDU: the pointing of the telescopes, ``altaz`` a SkyCoord in an AltAz frame (with obstime and location)"""
+    table = QTable({"TIME": u.Quantity(seconds_since_reference(altaz.obstime), u.s), "RA_PNT": altaz.icrs.ra.to(u.deg),
                     "DEC_PNT": altaz.icrs.dec.to(u.deg), "ALT_PNT": altaz.alt.to(u.deg), "AZ_PNT": altaz.az.to(u.deg)})
     hdu = fits.BinTableHDU(table, name="POINTING")
     _fill_gadf_dl3_header(hdu.header, "POINTING")
     _fill_dl3_time_header(hdu.header)
-    _fill_location_header(hdu.header, location)
+    _fill_location_header(hdu.header, altaz.location)
     return hdu
 
 
