@@ -30,6 +30,7 @@ __all__ = [
     "fill_events_header",
     "create_gti_hdu",
     "read_irf_hdus_from_file",
+    "create_hdu_index_table",
     "create_obs_index_table",
     "pointing_hdu",
     "seconds_since_reference",
@@ -275,10 +276,26 @@ def create_obs_index_table(dl3_files):
     return table
 
 
+def create_hdu_index_table(dl3_files, directory):
+    """
+    HDU index (GADF data_storage/hdu_index, HDU ``HDU_INDEX``) of DL3 files: one row per HDU
+    (`_read_hdu_index_rows`), ``FILE_DIR`` relative to ``directory``, the directory of the index file
+    """
+    hdu_table = Table(rows=[row for path in dl3_files for row in _read_hdu_index_rows(Path(path), Path(directory))] or None,
+                      names=["OBS_ID", "HDU_TYPE", "HDU_CLASS", "FILE_DIR", "FILE_NAME", "HDU_NAME", "SIZE"],
+                      dtype=[np.int64, str, str, str, str, str, np.int64])
+    hdu_table["SIZE"].unit = u.byte
+    hdu_table.meta["EXTNAME"] = "HDU_INDEX"
+    header = fits.Header()
+    _fill_gadf_dl3_header(header, "INDEX", "HDU")
+    hdu_table.meta.update(header)
+    return hdu_table
+
+
 def write_index(dl3_files, directory):
     """
     Index files (GADF data_storage) of DL3 files with their point-like IRFs (``RAD_MAX``, 2D
-    background), in ``directory``, paths relative to it: ``hdu-index.fits.gz`` (``HDU_INDEX``) and
+    background), in ``directory``, paths relative to it: ``hdu-index.fits.gz`` (``HDU_INDEX``, `create_hdu_index_table`) and
     ``obs-index.fits.gz`` (``OBS_INDEX``, `create_obs_index_table`)
 
     Returns
@@ -290,14 +307,6 @@ def write_index(dl3_files, directory):
     dl3_files = sorted(Path(path) for path in dl3_files)
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
-    hdu_table = Table(rows=[row for path in dl3_files for row in _read_hdu_index_rows(path, directory)] or None,
-                      names=["OBS_ID", "HDU_TYPE", "HDU_CLASS", "FILE_DIR", "FILE_NAME", "HDU_NAME", "SIZE"],
-                      dtype=[np.int64, str, str, str, str, str, np.int64])
-    hdu_table["SIZE"].unit = u.byte
-    hdu_table.meta["EXTNAME"] = "HDU_INDEX"
-    header = fits.Header()
-    _fill_gadf_dl3_header(header, "INDEX", "HDU")
-    hdu_table.meta.update(header)
-    hdu_table.write(directory / "hdu-index.fits.gz", overwrite=True)
+    create_hdu_index_table(dl3_files, directory).write(directory / "hdu-index.fits.gz", overwrite=True)
     create_obs_index_table(dl3_files).write(directory / "obs-index.fits.gz", overwrite=True)
     return DataStore.from_dir(directory)
