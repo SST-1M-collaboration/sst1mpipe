@@ -208,9 +208,9 @@ def read_irf_hdus_from_file(irf_file):
 _IRF_TYPES = {"EFF_AREA": "aeff", "EDISP": "edisp", "RAD_MAX": "rad_max", "BKG": "bkg", "PSF": "psf", "RPSF": "psf"}
 
 
-def _hdu_rows(path, directory):
+def _read_hdu_index_rows(path, directory):
     """
-    Rows of the HDU index of the HDUs of a DL3 file: EVENTS, GTI and the IRFs (the HDU types of the
+    Rows of the HDU index (hdu-index.fits.gz) for one DL3 file, from its HDU headers: EVENTS, GTI and the IRFs (the HDU types of the
     GADF specification; the POINTING HDU is in the files, not in the index)
     """
     file_dir = str(path.parent.absolute().relative_to(directory.absolute(), walk_up=True))
@@ -291,7 +291,7 @@ def write_index(dl3_files, directory):
     dl3_files = sorted(Path(path) for path in dl3_files)
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
-    hdu_table = Table(rows=[row for path in dl3_files for row in _hdu_rows(path, directory)] or None,
+    hdu_table = Table(rows=[row for path in dl3_files for row in _read_hdu_index_rows(path, directory)] or None,
                       names=["OBS_ID", "HDU_TYPE", "HDU_CLASS", "FILE_DIR", "FILE_NAME", "HDU_NAME", "SIZE"],
                       dtype=[np.int64, str, str, str, str, str, np.int64])
     hdu_table["SIZE"].unit = u.byte
