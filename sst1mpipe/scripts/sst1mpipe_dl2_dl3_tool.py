@@ -22,13 +22,12 @@ from astropy.table import Table, join
 from astropy.time import Time
 from ctapipe.core import QualityQuery, Tool
 from ctapipe.core.traits import Bool, Path, Unicode, flag
-from ctapipe.containers import PointingMode
+from ctapipe.containers import CoordinateFrameType, PointingMode
 from ctapipe.io import TableLoader, read_table
 from ctapipe.irf import OptimizationResult
 from pyirf.cuts import evaluate_binned_cut
 from scipy.stats import circmean
 
-from sst1mpipe.utils import get_sky_coordinates_from_observation_block_container
 from sst1mpipe.io.dl3 import (
     events_hdu,
     fill_events_header,
@@ -177,10 +176,16 @@ class DL2ToDL3(Tool):
             }
             if "target" in observation.colnames and str(observation["target"][0]):
                 meta["OBJECT"] = (str(observation["target"][0]), "Target of the observation")
-            target = get_sky_coordinates_from_observation_block_container(observation[0])
-            if target is not None:
+            block = observation[0]
+            try:
+                target = SkyCoord(block["subarray_pointing_lon"], block["subarray_pointing_lat"], unit=u.deg,
+                                  frame=CoordinateFrameType(block["subarray_pointing_frame"]).name.lower()).icrs
+                if not np.isfinite([target.ra.deg, target.dec.deg]).all():
+                    raise ValueError("not finite")  # FITS headers can't hold NaN
                 meta["RA_OBJ"] = (target.ra.to_value(u.deg), "[deg] Right ascension of the target")
                 meta["DEC_OBJ"] = (target.dec.to_value(u.deg), "[deg] Declination of the target")
+            except (KeyError, ValueError, TypeError, AttributeError) as error:  # AttributeError: alt/az without obstime
+                self.log.warning("obs_id %d: no target position (RA_OBJ, DEC_OBJ): %s", obs_id, error)
             pointing_mode = PointingMode(pointing_modes[observation["sb_id"][0]])
             if pointing_mode not in _OBS_MODES:
                 raise ValueError(f"obs_id {obs_id}: no GADF OBS_MODE for the pointing mode {pointing_mode!r}")
