@@ -112,14 +112,14 @@ class DL2ToDL3(Tool):
             self.log.debug("No pointing of the telescopes: %s", error)
         if pointing is not None:
             # mean pointing of the telescopes of each event (azimuth: on the circle)
-            az = np.deg2rad(u.Quantity(pointing["telescope_pointing_azimuth"], u.deg).value)
-            per_event = Table({
+            grouped = Table({
                 "obs_id": pointing["obs_id"], "event_id": pointing["event_id"],
                 "pointing_alt": u.Quantity(pointing["telescope_pointing_altitude"], u.deg).value,
-                "sin_az": np.sin(az), "cos_az": np.cos(az),
-            }).group_by(["obs_id", "event_id"]).groups.aggregate(np.mean)
-            per_event["pointing_az"] = np.rad2deg(np.arctan2(per_event["sin_az"], per_event["cos_az"])) % 360
-            per_event.remove_columns(["sin_az", "cos_az"])
+                "pointing_az": u.Quantity(pointing["telescope_pointing_azimuth"], u.deg).value,
+            }).group_by(["obs_id", "event_id"])
+            per_event = grouped.groups.keys
+            per_event["pointing_alt"] = grouped["pointing_alt"].groups.aggregate(np.mean)
+            per_event["pointing_az"] = grouped["pointing_az"].groups.aggregate(lambda az: circmean(az, high=360, low=0) % 360)
             events = join(events, per_event, keys=["obs_id", "event_id"], join_type="left")
             events.sort(["obs_id", "time"])
             for name in ("pointing_alt", "pointing_az"):
