@@ -26,6 +26,7 @@ from ctapipe.containers import PointingMode
 from ctapipe.io import TableLoader, read_table
 from ctapipe.irf import OptimizationResult
 from pyirf.cuts import evaluate_binned_cut
+from scipy.stats import circmean
 
 from sst1mpipe.io.dl3 import (
     events_hdu,
@@ -41,12 +42,6 @@ __all__ = ["DL2ToDL3"]
 
 #: GADF OBS_MODE of the pointing modes of the scheduling blocks
 _OBS_MODES = {PointingMode.TRACK: "POINTING", PointingMode.DRIFT: "DRIFT"}
-
-
-def _circular_mean(angles):
-    """Mean of angles (deg) on the circle"""
-    radians = np.deg2rad(angles)
-    return np.rad2deg(np.arctan2(np.mean(np.sin(radians)), np.mean(np.cos(radians)))) % 360
 
 
 def _select_events(events, cuts, energy_column, gammaness_column):
@@ -180,7 +175,7 @@ class DL2ToDL3(Tool):
             events_extension = events_hdu(np.asarray(selected["event_id"]), u.Quantity(selected[f"{energy}_energy"], u.TeV),
                                           direction, np.asarray(selected[gammaness]), multiplicity)
             middle = start + (stop - start) / 2
-            alt, az = np.nanmean(observation["pointing_alt"]), _circular_mean(observation["pointing_az"])
+            alt, az = np.nanmean(observation["pointing_alt"]), circmean(observation["pointing_az"], high=360, low=0, nan_policy="omit") % 360
             pointing = SkyCoord(alt=alt * u.deg, az=az * u.deg, frame=AltAz(obstime=middle, location=location)).icrs
             import sst1mpipe
 
