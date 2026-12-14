@@ -244,7 +244,7 @@ def create_obs_index_table(dl3_files):
     Observation index (GADF data_storage/obs_index, HDU ``OBS_INDEX``) of DL3 files, from their
     ``EVENTS`` headers: the required columns ``OBS_ID``, ``OBS_MODE``, ``RA_PNT``, ``DEC_PNT``,
     ``TSTART``, ``TSTOP`` and optional ones (``ALT_PNT``, ``AZ_PNT``, ``ZEN_PNT``, ``ONTIME``,
-    ``LIVETIME``, ``DEADC``, dates, telescopes, ``OBJECT``, ``TMID``, ``EVENT_COUNT``, ``QUALITY``);
+    ``LIVETIME``, ``DEADC``, dates, telescopes, ``OBJECT``, ``TMID``, ``EVENT_COUNT``);
     header: GADF keywords, reference time and location of the observatory (of the first file, the same
     for all)
     """
@@ -263,7 +263,6 @@ def create_obs_index_table(dl3_files):
         table["ZEN_PNT"] = 90 * u.deg - table["ALT_PNT"].quantity
     table["TMID"] = (table["TSTART"].quantity + table["TSTOP"].quantity) / 2
     table["EVENT_COUNT"] = [header["NAXIS2"] for header in rows]
-    table["QUALITY"] = np.full(len(rows), -1, dtype=np.int16)  # unknown
     table.meta["EXTNAME"] = "OBS_INDEX"
     header = fits.Header()
     _fill_gadf_dl3_header(header, "INDEX", "OBS")
