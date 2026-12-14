@@ -32,6 +32,7 @@ __all__ = [
     "TIME_REFERENCE",
     "event_selection",
     "events_hdu",
+    "fill_events_header",
     "gti_hdu",
     "irf_hdus",
     "obs_index_table",
@@ -119,17 +120,47 @@ def _fill_location_header(header, location):
     header["ALTITUDE"] = (geodetic.height.to_value(u.m), "[m] Altitude of the array")
 
 
-def events_hdu(events, obs_id, location, pointing, start, stop, meta):
+def events_hdu(event_id, time, energy, alt, az, gammaness, location, multiplicity=None):
     """
-    ``EVENTS`` HDU of one observation (GADF events/events): the mandatory columns ``EVENT_ID``,
-    ``TIME``, ``RA``, ``DEC``, ``ENERGY`` and the optional ``ALT``, ``AZ``, ``GAMMANESS`` (and ``MULTIP``),
-    the mandatory header keywords (``ORIGIN``, ``TELESCOP``, ``INSTRUME``, ``CREATOR`` from ``meta``, with
-    defaults)
+    ``EVENTS`` HDU of one observation (GADF events/events), columns only (header: `fill_events_header`):
+    the mandatory ``EVENT_ID``, ``TIME``, ``RA``, ``DEC``, ``ENERGY`` and the optional ``ALT``, ``AZ``,
+    ``GAMMANESS`` (and ``MULTIP``)
 
     Parameters
     ----------
-    events: table with ``event_id``, ``time``, ``energy`` (TeV), ``alt``, ``az``, ``gammaness``, and
-        optionally ``multiplicity`` (number of telescopes of the reconstruction)
+    event_id: array of int
+    time: astropy.time.Time, of the events
+    energy: Quantity, reconstructed energy
+    alt, az: Quantity, reconstructed direction
+    gammaness: array of float
+    location: astropy.coordinates.EarthLocation, of the array
+    multiplicity: array of int, optional, number of telescopes of the reconstruction
+    """
+    time = Time(time)
+    altaz = SkyCoord(alt=alt, az=az, frame=AltAz(obstime=time, location=location))
+    icrs = altaz.icrs
+    table = Table()
+    table["EVENT_ID"] = np.asarray(event_id, dtype=np.int64)
+    table["TIME"] = u.Quantity(seconds_since_reference(time), u.s)
+    table["RA"] = icrs.ra.to(u.deg)
+    table["DEC"] = icrs.dec.to(u.deg)
+    table["ENERGY"] = u.Quantity(energy, u.TeV)
+    table["ALT"] = altaz.alt.to(u.deg)
+    table["AZ"] = altaz.az.to(u.deg)
+    table["GAMMANESS"] = np.asarray(gammaness, dtype=np.float32)
+    if multiplicity is not None:
+        table["MULTIP"] = np.asarray(multiplicity, dtype=np.int16)
+    return fits.BinTableHDU(table, name="EVENTS")
+
+
+def fill_events_header(header, obs_id, location, pointing, start, stop, meta):
+    """
+    Mandatory header keywords of the ``EVENTS`` HDU (GADF events/events): observation, times, pointing,
+    location, ``ORIGIN``, ``TELESCOP``, ``INSTRUME``, ``CREATOR`` (defaults, overridden by ``meta``)
+
+    Parameters
+    ----------
+    header: astropy.io.fits.Header, of the ``EVENTS`` HDU
     obs_id: int
     location: astropy.coordinates.EarthLocation, of the array
     pointing: SkyCoord (ICRS) of the pointing
@@ -137,23 +168,6 @@ def events_hdu(events, obs_id, location, pointing, start, stop, meta):
     meta: dict of header keywords (e.g. ``OBJECT``, ``RA_OBJ``, ``DEC_OBJ``, ``ORIGIN``, ``TELESCOP``,
         ``INSTRUME``, ``ALT_PNT``, ``AZ_PNT``)
     """
-    time = Time(events["time"])
-    altaz = SkyCoord(alt=u.Quantity(events["alt"], u.deg), az=u.Quantity(events["az"], u.deg),
-                     frame=AltAz(obstime=time, location=location))
-    icrs = altaz.icrs
-    table = Table()
-    table["EVENT_ID"] = np.asarray(events["event_id"], dtype=np.int64)
-    table["TIME"] = u.Quantity(seconds_since_reference(time), u.s)
-    table["RA"] = icrs.ra.to(u.deg)
-    table["DEC"] = icrs.dec.to(u.deg)
-    table["ENERGY"] = u.Quantity(events["energy"], u.TeV)
-    table["ALT"] = altaz.alt.to(u.deg)
-    table["AZ"] = altaz.az.to(u.deg)
-    table["GAMMANESS"] = np.asarray(events["gammaness"], dtype=np.float32)
-    if "multiplicity" in events:
-        table["MULTIP"] = np.asarray(events["multiplicity"], dtype=np.int16)
-    hdu = fits.BinTableHDU(table, name="EVENTS")
-    header = hdu.header
     _fill_gadf_dl3_header(header, "EVENTS")
     header["OBS_ID"] = (int(obs_id), "Observation identifier")
     header["OBS_MODE"] = ("POINTING", "Observation mode (wobble: pointing)")
@@ -185,7 +199,6 @@ def events_hdu(events, obs_id, location, pointing, start, stop, meta):
     header["CREATED"] = (Time.now().utc.isot.split(".")[0], "Creation date (UTC)")
     for key, value in meta.items():
         header[key] = value
-    return hdu
 
 
 def gti_hdu(start, stop):

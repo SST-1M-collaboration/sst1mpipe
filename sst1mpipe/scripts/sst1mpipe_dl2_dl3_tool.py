@@ -26,6 +26,7 @@ from ctapipe.irf import OptimizationResult
 from sst1mpipe.io.dl3 import (
     events_hdu,
     event_selection,
+    fill_events_header,
     gti_hdu,
     irf_hdus,
     pointing_hdu,
@@ -147,15 +148,14 @@ class DL2ToDL3(Tool):
 
             time = Time(observation["time"])
             start, stop = time.min(), time.max()
-            dl3_events = {
-                "event_id": selected["event_id"], "time": selected["time"],
-                "energy": u.Quantity(selected[f"{energy}_energy"], u.TeV),
-                "alt": u.Quantity(selected[f"{geometry}_alt"], u.deg), "az": u.Quantity(selected[f"{geometry}_az"], u.deg),
-                "gammaness": selected[gammaness],
-            }
-            if f"{geometry}_telescopes" in selected.colnames:
-                # telescopes of the reconstruction of the direction (MULTIP)
-                dl3_events["multiplicity"] = np.sum(np.asarray(selected[f"{geometry}_telescopes"]), axis=1)
+            # telescopes of the reconstruction of the direction (MULTIP)
+            multiplicity = (np.sum(np.asarray(selected[f"{geometry}_telescopes"]), axis=1)
+                            if f"{geometry}_telescopes" in selected.colnames else None)
+            events_extension = events_hdu(
+                selected["event_id"], selected["time"], u.Quantity(selected[f"{energy}_energy"], u.TeV),
+                u.Quantity(selected[f"{geometry}_alt"], u.deg), u.Quantity(selected[f"{geometry}_az"], u.deg),
+                selected[gammaness], location, multiplicity,
+            )
             middle = start + (stop - start) / 2
             alt, az = np.nanmean(observation["pointing_alt"]), _circular_mean(observation["pointing_az"])
             pointing = SkyCoord(alt=alt * u.deg, az=az * u.deg, frame=AltAz(obstime=middle, location=location)).icrs
@@ -179,8 +179,9 @@ class DL2ToDL3(Tool):
             if target is not None:
                 meta["RA_OBJ"] = (target.ra.to_value(u.deg), "[deg] Right ascension of the target")
                 meta["DEC_OBJ"] = (target.dec.to_value(u.deg), "[deg] Declination of the target")
+            fill_events_header(events_extension.header, obs_id, location, pointing, start, stop, meta)
             hdus = [
-                events_hdu(dl3_events, obs_id, location, pointing, start, stop, meta),
+                events_extension,
                 gti_hdu(start, stop),
                 pointing_hdu(time, observation["pointing_alt"], observation["pointing_az"], location),
                 *irf_hdus(irf_directory / "irf_point_like.fits.gz"),
