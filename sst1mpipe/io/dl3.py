@@ -20,6 +20,7 @@ from astropy.io import fits
 from astropy.table import QTable, Table
 from astropy.time import Time
 from ctapipe.core import QualityQuery
+from gammapy.utils.time import time_ref_to_dict, time_relative_to_ref
 from pyirf.cuts import evaluate_binned_cut
 
 __all__ = [
@@ -33,6 +34,7 @@ __all__ = [
     "irf_hdus",
     "obs_index_table",
     "pointing_hdu",
+    "seconds_since_reference",
     "select_irf_directory",
     "write_index",
 ]
@@ -82,15 +84,16 @@ def event_selection(events, cuts, energy_column, gammaness_column):
     return mask & gh
 
 
-def _time(time):
-    """Seconds since `TIME_REFERENCE`"""
-    return (Time(time).tt - TIME_REFERENCE).to_value(u.s)
+def seconds_since_reference(time):
+    """Seconds since `TIME_REFERENCE`: the TIME / START / STOP / TSTART / TSTOP values of the DL3 files"""
+    return time_relative_to_ref(Time(time), time_ref_to_dict(TIME_REFERENCE)).to_value(u.s)
 
 
 def _time_header(header):
     """Reference time of the TIME / START / STOP / TSTART / TSTOP values (GADF general/time)"""
-    header["MJDREFI"] = (int(TIME_REFERENCE.mjd), "[d] Integer part of the time reference MJD")
-    header["MJDREFF"] = (TIME_REFERENCE.mjd % 1, "[d] Fractional part of the time reference MJD")
+    reference = time_ref_to_dict(TIME_REFERENCE)
+    header["MJDREFI"] = (int(reference["MJDREFI"]), "[d] Integer part of the time reference MJD")
+    header["MJDREFF"] = (reference["MJDREFF"], "[d] Fractional part of the time reference MJD")
     header["TIMEUNIT"] = ("s", "Time unit")
     header["TIMESYS"] = ("TT", "Time system")
     header["TIMEREF"] = ("TOPOCENTER", "Time reference")
@@ -144,7 +147,7 @@ def events_hdu(events, obs_id, location, pointing, start, stop, meta):
     icrs = altaz.icrs
     table = Table()
     table["EVENT_ID"] = np.asarray(events["event_id"], dtype=np.int64)
-    table["TIME"] = u.Quantity(_time(time), u.s)
+    table["TIME"] = u.Quantity(seconds_since_reference(time), u.s)
     table["RA"] = icrs.ra.to(u.deg)
     table["DEC"] = icrs.dec.to(u.deg)
     table["ENERGY"] = u.Quantity(events["energy"], u.TeV)
@@ -160,8 +163,8 @@ def events_hdu(events, obs_id, location, pointing, start, stop, meta):
     header["OBS_MODE"] = ("POINTING", "Observation mode (wobble: pointing)")
     _time_header(header)
     livetime = (stop - start).to_value(u.s)
-    header["TSTART"] = (_time(start), "[s] Start of the observation")
-    header["TSTOP"] = (_time(stop), "[s] End of the observation")
+    header["TSTART"] = (seconds_since_reference(start), "[s] Start of the observation")
+    header["TSTOP"] = (seconds_since_reference(stop), "[s] End of the observation")
     header["TELAPSE"] = (livetime, "[s] TSTOP - TSTART")
     # human readable times, in the time system TIMESYS
     for key, time in (("OBS", start), ("END", stop)):
@@ -191,7 +194,7 @@ def events_hdu(events, obs_id, location, pointing, start, stop, meta):
 
 def gti_hdu(start, stop):
     """``GTI`` HDU: one interval"""
-    table = Table({"START": u.Quantity([_time(start)], u.s), "STOP": u.Quantity([_time(stop)], u.s)})
+    table = Table({"START": u.Quantity([seconds_since_reference(start)], u.s), "STOP": u.Quantity([seconds_since_reference(stop)], u.s)})
     hdu = fits.BinTableHDU(table, name="GTI")
     _gadf_header(hdu.header, "GTI")
     _time_header(hdu.header)
@@ -202,7 +205,7 @@ def pointing_hdu(time, alt, az, location):
     """``POINTING`` HDU: the pointing of the telescopes (alt/az, RA/Dec) at the times ``time``"""
     time = Time(time)
     altaz = SkyCoord(alt=u.Quantity(alt, u.deg), az=u.Quantity(az, u.deg), frame=AltAz(obstime=time, location=location))
-    table = QTable({"TIME": u.Quantity(_time(time), u.s), "RA_PNT": altaz.icrs.ra.to(u.deg),
+    table = QTable({"TIME": u.Quantity(seconds_since_reference(time), u.s), "RA_PNT": altaz.icrs.ra.to(u.deg),
                     "DEC_PNT": altaz.icrs.dec.to(u.deg), "ALT_PNT": altaz.alt.to(u.deg), "AZ_PNT": altaz.az.to(u.deg)})
     hdu = fits.BinTableHDU(table, name="POINTING")
     _gadf_header(hdu.header, "POINTING")
