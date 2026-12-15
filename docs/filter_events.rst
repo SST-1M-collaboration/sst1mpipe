@@ -42,13 +42,3 @@ The types can also be given in a config file (``--config``):
 
     FilterEventsTool:
       event_types: [SKY_PEDESTAL, DARK_PEDESTAL]
-
-Reading the output
-------------------
-
-.. code-block:: python
-
-    from ctapipe.io import read_table
-
-    waveforms = read_table("SST1M1_20260120_1179.pedestal.h5", "/r0/event/telescope/tel_021")
-    triggers = read_table("SST1M1_20260120_1179.pedestal.h5", "/dl1/event/telescope/trigger")
