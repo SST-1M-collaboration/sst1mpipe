@@ -15,6 +15,7 @@ TrainDispReconstructor:
       bootstrap: true
       criterion: squared_error
       random_state: 42
+      n_jobs: -1               # all the cores (training and prediction), same results
     sign_cls: RandomForestClassifier
     sign_config:               # random_forest_classifier_args
       n_estimators: 100
@@ -24,6 +25,7 @@ TrainDispReconstructor:
       bootstrap: true
       criterion: gini
       random_state: 42
+      n_jobs: -1               # all the cores (training and prediction), same results
     # the same features for the norm and the sign (sst1mpipe: disp_regression_features for the norm,
     # disp_classification_features for the sign); no position in the camera (as sst1mpipe)
     features:
@@ -36,7 +38,7 @@ TrainDispReconstructor:
       - timing_slope
       - leakage_intensity_width_2
       - cos_zenith             # pointing of the telescope (models of all the zenith angles)
-      # stereo models: add HillasReconstructor_tel_impact_distance and HillasReconstructor_h_max
+      # stereo models: --config sst1mpipe_train_stereo.yaml after this file
     FeatureGenerator:
       features:
         - ["log_hillas_intensity", "log10(hillas_intensity)"]

@@ -12,52 +12,51 @@ files of all the DL3 files of the output directory (``hdu-index.fits.gz``, ``obs
     from gammapy.data import DataStore
     observations = DataStore.from_dir("dl3/").get_observations(required_irf="point-like")
 """
+import operator
+
 import astropy.units as u
 import numpy as np
 from astropy.coordinates import AltAz, SkyCoord
 from astropy.io import fits
 from astropy.table import Table, join
 from astropy.time import Time
-from ctapipe.core import Tool
+from ctapipe.core import QualityQuery, Tool
 from ctapipe.core.traits import Bool, Path, Unicode, flag
-from ctapipe.io import TableLoader
+from ctapipe.containers import CoordinateFrameType, PointingMode
+from ctapipe.io import TableLoader, read_table
 from ctapipe.irf import OptimizationResult
+from pyirf.cuts import evaluate_binned_cut
+from scipy.stats import circmean
 
 from sst1mpipe.io.dl3 import (
     events_hdu,
-    event_selection,
-    gti_hdu,
-    irf_hdus,
+    fill_events_header,
+    create_gti_hdu,
+    read_irf_hdus_from_file,
     pointing_hdu,
     select_irf_directory,
     write_index,
 )
-from sst1mpipe.scripts.sst1mpipe_apply_models_tool import add_telescope_pointing
 
 __all__ = ["DL2ToDL3"]
 
-
-def _circular_mean(angles):
-    """Mean of angles (deg) on the circle"""
-    radians = np.deg2rad(angles)
-    return np.rad2deg(np.arctan2(np.mean(np.sin(radians)), np.mean(np.cos(radians)))) % 360
+#: GADF OBS_MODE of the pointing modes of the scheduling blocks
+_OBS_MODES = {PointingMode.TRACK: "POINTING", PointingMode.DRIFT: "DRIFT"}
 
 
-def _target(observation):
-    """ICRS position of the target of the observation (observation block), None if not in ICRS"""
-    from ctapipe.containers import CoordinateFrameType
-
-    names = ("subarray_pointing_frame", "subarray_pointing_lon", "subarray_pointing_lat")
-    if not all(name in observation.colnames for name in names):
-        return None
-    try:
-        frame = CoordinateFrameType(int(observation["subarray_pointing_frame"][0]))
-    except (ValueError, TypeError):
-        return None
-    lon, lat = observation["subarray_pointing_lon"][0], observation["subarray_pointing_lat"][0]
-    if frame is not CoordinateFrameType.ICRS or not np.isfinite([float(lon), float(lat)]).all():
-        return None
-    return SkyCoord(ra=u.Quantity(lon, u.deg), dec=u.Quantity(lat, u.deg), frame="icrs")
+def _select_events(events, cuts, energy_column, gammaness_column):
+    """
+    Mask of the events passing the cuts of ``ctapipe-optimize-event-selection``
+    (`ctapipe.irf.OptimizationResult`): quality criteria, valid energy range, gammaness cut of their
+    reconstructed energy bin (the direction cut, ``RAD_MAX``, is applied by the analysis)
+    """
+    criteria = [criterion for criterion in cuts.quality_query.quality_criteria if criterion != (" ", " ")]
+    mask = QualityQuery(quality_criteria=criteria).get_table_mask(events) if criteria else np.ones(len(events), bool)
+    energy = u.Quantity(events[energy_column], u.TeV)
+    mask &= np.isfinite(energy) & np.isfinite(np.asarray(events[gammaness_column], dtype=float))
+    mask &= (energy >= u.Quantity(cuts.valid_energy.min, u.TeV).min()) & (energy <= u.Quantity(cuts.valid_energy.max, u.TeV).max())
+    gh = evaluate_binned_cut(np.asarray(events[gammaness_column], dtype=float), energy, cuts.gh_cuts, operator.ge)
+    return mask & gh
 
 
 class DL2ToDL3(Tool):
@@ -113,30 +112,28 @@ class DL2ToDL3(Tool):
             self.log.debug("No pointing of the telescopes: %s", error)
         if pointing is not None:
             # mean pointing of the telescopes of each event (azimuth: on the circle)
-            az = np.deg2rad(u.Quantity(pointing["telescope_pointing_azimuth"], u.deg).value)
-            per_event = Table({
+            grouped = Table({
                 "obs_id": pointing["obs_id"], "event_id": pointing["event_id"],
                 "pointing_alt": u.Quantity(pointing["telescope_pointing_altitude"], u.deg).value,
-                "sin_az": np.sin(az), "cos_az": np.cos(az),
-            }).group_by(["obs_id", "event_id"]).groups.aggregate(np.mean)
-            per_event["pointing_az"] = np.rad2deg(np.arctan2(per_event["sin_az"], per_event["cos_az"])) % 360
-            per_event.remove_columns(["sin_az", "cos_az"])
+                "pointing_az": u.Quantity(pointing["telescope_pointing_azimuth"], u.deg).value,
+            }).group_by(["obs_id", "event_id"])
+            per_event = grouped.groups.keys
+            per_event["pointing_alt"] = grouped["pointing_alt"].groups.aggregate(np.mean)
+            per_event["pointing_az"] = grouped["pointing_az"].groups.aggregate(lambda az: circmean(az, high=360, low=0) % 360)
             events = join(events, per_event, keys=["obs_id", "event_id"], join_type="left")
             events.sort(["obs_id", "time"])
             for name in ("pointing_alt", "pointing_az"):
                 events[name] = np.ma.filled(np.ma.asarray(events[name], dtype=float), np.nan)
         else:
-            self.log.warning("No pointing of the telescopes in %s: pointing of the target used", self.input_url)
-            if not add_telescope_pointing(events, loader.subarray.reference_location):
-                raise ValueError(f"No pointing in {self.input_url}")
-            events["pointing_alt"] = u.Quantity(events["telescope_pointing_altitude"], u.deg).value
-            events["pointing_az"] = u.Quantity(events["telescope_pointing_azimuth"], u.deg).value
+            raise ValueError(f"No pointing of the telescopes in {self.input_url}")
         return events
 
     def start(self):
         with TableLoader(self.input_url) as loader:
             subarray = loader.subarray
             events = self._events(loader)
+        scheduling_blocks = read_table(self.input_url, "/configuration/observation/scheduling_block")
+        pointing_modes = dict(zip(scheduling_blocks["sb_id"], scheduling_blocks["pointing_mode"], strict=True))
         location = subarray.reference_location
         geometry, energy = self.geometry_reconstructor, self.energy_reconstructor
         self.dl3_files = []
@@ -146,23 +143,22 @@ class DL2ToDL3(Tool):
             irf_directory = select_irf_directory(self.irf_directory, zenith * u.deg)
             cuts = OptimizationResult.read(irf_directory / "cuts.fits")
             gammaness = f"{cuts.clf_prefix}_prediction"
-            selected = observation[event_selection(observation, cuts, f"{energy}_energy", gammaness)]
+            selected = observation[_select_events(observation, cuts, f"{energy}_energy", gammaness)]
             self.log.info("obs_id %d: %d / %d events, IRFs of %s (zenith %.1f deg)", obs_id, len(selected),
                           len(observation), irf_directory, zenith)
 
             time = Time(observation["time"])
             start, stop = time.min(), time.max()
-            dl3_events = {
-                "event_id": selected["event_id"], "time": selected["time"],
-                "energy": u.Quantity(selected[f"{energy}_energy"], u.TeV),
-                "alt": u.Quantity(selected[f"{geometry}_alt"], u.deg), "az": u.Quantity(selected[f"{geometry}_az"], u.deg),
-                "gammaness": selected[gammaness],
-            }
-            if f"{geometry}_telescopes" in selected.colnames:
-                # telescopes of the reconstruction of the direction (MULTIP)
-                dl3_events["multiplicity"] = np.sum(np.asarray(selected[f"{geometry}_telescopes"]), axis=1)
+            # telescopes of the reconstruction of the direction (MULTIP)
+            multiplicity = (np.sum(np.asarray(selected[f"{geometry}_telescopes"]), axis=1)
+                            if f"{geometry}_telescopes" in selected.colnames else None)
+            direction = SkyCoord(alt=u.Quantity(selected[f"{geometry}_alt"], u.deg),
+                                 az=u.Quantity(selected[f"{geometry}_az"], u.deg),
+                                 frame=AltAz(obstime=Time(selected["time"]), location=location))
+            events_extension = events_hdu(np.asarray(selected["event_id"]), u.Quantity(selected[f"{energy}_energy"], u.TeV),
+                                          direction, np.asarray(selected[gammaness]), multiplicity)
             middle = start + (stop - start) / 2
-            alt, az = np.nanmean(observation["pointing_alt"]), _circular_mean(observation["pointing_az"])
+            alt, az = np.nanmean(observation["pointing_alt"]), circmean(observation["pointing_az"], high=360, low=0, nan_policy="omit") % 360
             pointing = SkyCoord(alt=alt * u.deg, az=az * u.deg, frame=AltAz(obstime=middle, location=location)).icrs
             import sst1mpipe
 
@@ -180,15 +176,27 @@ class DL2ToDL3(Tool):
             }
             if "target" in observation.colnames and str(observation["target"][0]):
                 meta["OBJECT"] = (str(observation["target"][0]), "Target of the observation")
-            target = _target(observation)
-            if target is not None:
+            block = observation[0]
+            try:
+                target = SkyCoord(block["subarray_pointing_lon"], block["subarray_pointing_lat"], unit=u.deg,
+                                  frame=CoordinateFrameType(block["subarray_pointing_frame"]).name.lower()).icrs
+                if not np.isfinite([target.ra.deg, target.dec.deg]).all():
+                    raise ValueError("not finite")  # FITS headers can't hold NaN
                 meta["RA_OBJ"] = (target.ra.to_value(u.deg), "[deg] Right ascension of the target")
                 meta["DEC_OBJ"] = (target.dec.to_value(u.deg), "[deg] Declination of the target")
+            except (KeyError, ValueError, TypeError, AttributeError) as error:  # AttributeError: alt/az without obstime
+                self.log.warning("obs_id %d: no target position (RA_OBJ, DEC_OBJ): %s", obs_id, error)
+            pointing_mode = PointingMode(pointing_modes[observation["sb_id"][0]])
+            if pointing_mode not in _OBS_MODES:
+                raise ValueError(f"obs_id {obs_id}: no GADF OBS_MODE for the pointing mode {pointing_mode!r}")
+            obs_mode = _OBS_MODES[pointing_mode]
+            fill_events_header(events_extension.header, obs_id, obs_mode, location, pointing, start, stop, meta)
             hdus = [
-                events_hdu(dl3_events, obs_id, location, pointing, start, stop, meta),
-                gti_hdu(start, stop),
-                pointing_hdu(time, observation["pointing_alt"], observation["pointing_az"], location),
-                *irf_hdus(irf_directory / "irf_point_like.fits.gz"),
+                events_extension,
+                create_gti_hdu(start, stop),
+                pointing_hdu(SkyCoord(alt=observation["pointing_alt"] * u.deg, az=observation["pointing_az"] * u.deg,
+                                      frame=AltAz(obstime=time, location=location))),
+                *read_irf_hdus_from_file(irf_directory / "irf_point_like.fits.gz"),
             ]
             path = self.output_dir / f"SST1M_{obs_id}.dl3.fits.gz"
             fits.HDUList([fits.PrimaryHDU(), *hdus]).writeto(path, overwrite=self.overwrite)

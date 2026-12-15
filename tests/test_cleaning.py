@@ -2,6 +2,7 @@ import astropy.units as u
 import pytest
 
 import numpy as np
+from ctapipe.containers import CameraMonitoringContainer
 from ctapipe.image import ImageProcessor
 from ctapipe.instrument import SubarrayDescription
 from scipy.sparse import csr_matrix
@@ -122,3 +123,14 @@ def test_dbscan_similar_to_tailcuts():
         mask_dbscan = dilate(CAMERA.geometry, mask_dbscan)
 
         assert (mask_dbscan == mask_tailcuts).all()
+
+
+@pytest.mark.parametrize("cleaner_cls", [DBSCANImageCleaner, TimeDBSCANImageCleaner, DBSCANTimeImageCleaner])
+def test_cleaner_accepts_monitoring(cleaner_cls):
+    """ctapipe 0.32 ImageProcessor passes the camera monitoring container to the cleaner"""
+    image = np.zeros(GEOMETRY.n_pixels)
+    image[:10] = 100.0
+    times = np.full(GEOMETRY.n_pixels, 10.0)
+
+    mask = cleaner_cls(SUBARRAY)(21, image, times, monitoring=CameraMonitoringContainer())
+    assert mask.dtype == bool and mask.shape == (GEOMETRY.n_pixels,)

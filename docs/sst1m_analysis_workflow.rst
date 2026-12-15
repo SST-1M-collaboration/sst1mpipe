@@ -185,10 +185,10 @@ DL2 MC to IRFs
 
 The IRFs are made with the tools of ctapipe, through their sst1mpipe versions, from the DL2 of
 ``sst1mpipe-apply-models`` (point gammas, diffuse gammas for the full enclosure IRFs, diffuse protons).
-The sst1mpipe versions weight the events with the spectra of the SST-1M Crab paper (arXiv:2506.01733):
-the Crab Nebula of MAGIC (``--crab MAGIC``, default; ``HEGRA`` as ctapipe), and the protons weighted to
-protons + helium of DAMPE (``--background p_he``, default; ``protons`` as ctapipe). The relative
-sensitivity (% Crab) is relative to the Crab of MAGIC.
+The sst1mpipe versions weight the events with the spectra of the SST-1M Crab paper (arXiv:2506.01733)
+by default: the Crab Nebula of MAGIC (``gamma_target_spectrum: CRAB_MAGIC_JHEAP2015``) and the protons
+weighted to protons + helium of DAMPE (``proton_target_spectrum: DAMPE_P_HE_SPECTRUM``). The relative
+sensitivity (% Crab) is relative to the gamma target spectrum.
 
 1. ``sst1mpipe-optimize-event-selection``: gammaness and direction (theta) cuts, written to ``cuts.fits``:
 
@@ -205,10 +205,16 @@ sensitivity (% Crab) is relative to the Crab of MAGIC.
    energy dispersion, PSF or ``RAD_MAX``, background) in the GADF format of gammapy, and the
    benchmarks (energy bias and resolution, angular resolution, sensitivity in 50 h).
    Point-like IRFs: ``--spatial-selection-applied --DefaultFoVOffsetBins.fov_offset_n_bins=1``.
-   The background of the sensitivity is the density of the gamma-like protons within 1.2 deg of the camera
-   center, where the on-axis point source is (``Sensitivity2dMaker.fov_offset_max``, as sst1mpipe < 0.9 and
-   the SST-1M Crab paper), scaled to the size of the ON region; the IRFs keep the offset bins of
-   ``DefaultFoVOffsetBins`` (0-5 deg).
+   The background of the sensitivity is the density of the gamma-like protons between
+   ``Sensitivity2dMaker.fov_offset_min`` and ``Sensitivity2dMaker.fov_offset_max`` from the camera center,
+   around the on-axis point source (as sst1mpipe < 0.9 and the SST-1M Crab paper), scaled to the size of the
+   ON region; the IRFs keep the offset bins of ``DefaultFoVOffsetBins``. The sensitivity of an energy bin is
+   computed only with at least ``MinimumStatisticsSensitivity2dMaker.min_simulated_signal`` simulated gammas
+   and ``MinimumStatisticsSensitivity2dMaker.min_simulated_background`` simulated protons left after the cuts:
+
+   .. literalinclude:: ../sst1mpipe/resources/config/sst1mpipe_compute_irf.yaml
+      :language: yaml
+      :start-at: Sensitivity2dMaker:
 
 .. code-block:: console
 
@@ -260,32 +266,7 @@ The models, the cuts and the IRFs must be the same (the same mode: ``tel1`` / ``
 analysis of each telescope, ``stereo``). The dead time is not corrected yet (``DEADC = 1``), and the GTI
 of an observation is from its first to its last event (issue #252).
 
-The files follow the `Gamma Astro Data Formats <https://gamma-astro-data-formats.readthedocs.io>`_
-(GADF, ``HDUCLASS = GADF``, ``HDUVERS = 0.3``), read by gammapy:
-
-- ``EVENTS``: the mandatory columns ``EVENT_ID``, ``TIME`` (float64 s since ``MJDREFI``/``MJDREFF``,
-  ``TIMESYS = TT``), ``RA``, ``DEC``, ``ENERGY``, and ``ALT``, ``AZ``, ``GAMMANESS``, ``MULTIP`` (telescopes
-  of the direction); the mandatory keywords (``OBS_ID``, ``TSTART``, ``TSTOP``, ``ONTIME``, ``LIVETIME``,
-  ``DEADC``, ``OBS_MODE = POINTING``, ``RA_PNT``, ``DEC_PNT``, ``EQUINOX``, ``RADECSYS``, ``ORIGIN``,
-  ``TELESCOP = SST-1M``, ``INSTRUME`` = ``SST-1M-1``, ``SST-1M-2`` or ``SST-1M-1+2``, ``CREATOR``), the
-  location of the array (``GEOLON``, ``GEOLAT``, ``ALTITUDE``) and ``OBJECT``, ``RA_OBJ``, ``DEC_OBJ``;
-- ``GTI`` (``START``, ``STOP``), ``POINTING`` (``TIME``, ``RA_PNT``, ``DEC_PNT``, ``ALT_PNT``, ``AZ_PNT``);
-- the point-like IRFs of ``ctapipe-compute-irf`` (``HDUCLAS3 = POINT-LIKE``: ``AEFF_2D``, ``EDISP_2D``,
-  ``RAD_MAX_2D``; ``BKG_2D``);
-- the index files: ``HDU_INDEX`` (the HDU types of GADF: ``events``, ``gti``, ``aeff``, ``edisp``,
-  ``rad_max``, ``bkg``; the ``POINTING`` HDU is not indexed), ``OBS_INDEX`` (``OBS_ID``, ``OBS_MODE``,
-  ``RA_PNT``, ``DEC_PNT``, ``TSTART``, ``TSTOP`` and ``ALT_PNT``, ``AZ_PNT``, ``ZEN_PNT``, ``ONTIME``,
-  ``LIVETIME``, ``DEADC``, dates, ``OBJECT``, ``TMID``, ``EVENT_COUNT``, ...).
-
-``sst1mpipe.io.dl3.check_dl3_file`` and ``check_index`` list what a DL3 file or the index files of a
-directory miss of the specification:
-
-.. code-block:: python
-
-    from sst1mpipe.io.dl3 import check_dl3_file, check_index
-
-    print(check_dl3_file("dl3/SST1M_20240110210012.dl3.fits.gz"))  # [] if it follows GADF
-    print(check_index("dl3/"))
+The files follow the `Gamma Astro Data Formats <https://gamma-astro-data-formats.readthedocs.io>`_ (GADF), read by gammapy.
 
 
 .. _higher_level:
@@ -304,9 +285,9 @@ The DL3 files of ``sst1mpipe-dl2-dl3`` are analysed with gammapy (point-like IRF
 
 See e.g.
 
-* `Tutorial on 1D spectral analysis <https://docs.gammapy.org/1.2/tutorials/analysis-1d/spectral_analysis.html>`_
+* `Tutorial on 1D spectral analysis <https://docs.gammapy.org/stable/tutorials/analysis-1d/spectral_analysis.html>`_
 
-* `Tutorial on 2D ring background map <https://docs.gammapy.org/1.2/tutorials/analysis-2d/ring_background.html>`_
+* `Tutorial on 2D ring background map <https://docs.gammapy.org/stable/tutorials/analysis-2d/ring_background.html>`_
 
 A joint analysis of several nights needs the index files of all their DL3 files:
 
@@ -320,7 +301,9 @@ A joint analysis of several nights needs the index files of all their DL3 files:
 Performance and sensitivity
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The performance is in the IRFs and benchmarks of ``ctapipe-compute-irf`` (see :ref:`dl2_irfs`), and
+The performance is in the IRFs (``irf_point_like.fits.gz``, used for the DL3 and the high level
+analysis) and the benchmarks (``benchmarks_point_like.fits.gz``: energy bias and resolution, angular
+resolution, sensitivity) of ``sst1mpipe-compute-irf`` (see :ref:`dl2_irfs`), and
 the performance of the models in the figures of the training tools, see :doc:`ml_reconstruction`.
 ``sst1mpipe-plot-irfs`` makes one figure per quantity (effective area, energy bias and resolution,
 energy migration, angular resolution, cuts, background rate, sensitivity in 50 h, and with the DL2
@@ -334,14 +317,19 @@ Each ``--irf <label>=<directory>`` (``irf_point_like.fits.gz``, ``benchmarks_poi
         --dl2 stereo=dl2/stereo -o plots
 
 ``--reference <label>=<directory>`` draws IRF directories of the same format as lines: the
-published performance is in ``sst1mpipe/resources/reference`` (``ref:<directory>``, made by the
-scripts of ``scripts/reference``), with the quantities published only:
+published performance is in ``sst1mpipe/resources/reference`` (``ref:<directory>``), with the
+quantities published only:
 
 - ``crab_paper_2025/<mode>/ze<zenith>``: the SST-1M Crab paper (arXiv:2506.01733), ``tel1`` and
   ``stereo`` at ``ze30``, ``ze50`` (energy bias and resolution, angular
   resolution, sensitivity), ``tel1``, ``tel2``, ``stereo`` at ``ze20`` (effective area)
-- sensitivity of other instruments: ``lhaaso_1yr``, ``hawc_1yr``, ``veritas_50h``, ``hess_50h``,
-  ``astri_50h``
+- ``ctao_prod5/<site>/ze<zenith>``: the official CTAO prod5 v0.1 performance (https://doi.org/10.5281/zenodo.5499840),
+  ``north`` and ``south`` (Alpha configurations, average azimuth, 50 h) at ``ze20``, ``ze40``, ``ze60``:
+  sensitivity, effective area and angular resolution
+- sensitivity of other instruments, read on the figures of their publications: ``lhaaso_1yr``,
+  ``hawc_1yr``, ``veritas_50h``, ``hess_50h``, ``astri_50h``
+
+.. image:: _static/irf/reference_sensitivities.png
 
 .. code-block:: console
 

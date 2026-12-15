@@ -23,7 +23,7 @@ __all__ = [
     "RTA_CONFIG_FILE",
     "MONITORING_CONFIG_FILE",
     "TRAIN_CONFIG_FILES",
-    "STEREO_TRAIN_CONFIG_FILES",
+    "STEREO_TRAIN_CONFIG_FILE",
     "PDE_CORRECTION_FACTORS_FILE",
     "SUBARRAY_FILE",
     "PIXEL_MAPPING_FILE",
@@ -50,10 +50,8 @@ TRAIN_CONFIG_FILES = {
     for model in ("energy_regressor", "particle_classifier", "disp_reconstructor")
 }
 # stereo models: with the stereo parameters of the HillasReconstructor (impact distance, h_max)
-STEREO_TRAIN_CONFIG_FILES = {
-    model: CONFIG_DIR / f"sst1mpipe_train_{model}_stereo.yaml"
-    for model in ("energy_regressor", "particle_classifier", "disp_reconstructor")
-}
+# given after the mono configuration (--config <mono> --config <stereo>): overrides the features and the cuts
+STEREO_TRAIN_CONFIG_FILE = CONFIG_DIR / "sst1mpipe_train_stereo.yaml"
 # TPointPointingModel of the SST-1M drives (AzElCorrCoefTel<n>.conf), periods from noon to noon UTC: tel 21 from
 # the night 20230420 (same coefficients in its three files, PMAz2 and PMEl2 from 0 to -1 on 20230612); tel 22 for
 # the nights 20240430 to 20260313 and from 20260317 (new mirrors). The other times use the latest coefficients of

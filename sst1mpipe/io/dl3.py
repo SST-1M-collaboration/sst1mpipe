@@ -8,41 +8,40 @@ One DL3 file per observation (``obs_id``): the events passing the cuts (``EVENTS
 energy, direction, gammaness), the good time interval (``GTI``), the pointing (``POINTING``), and the
 IRFs (``EFFECTIVE AREA``, ``ENERGY DISPERSION``, ``RAD_MAX``, ``BACKGROUND``). The index files
 (``hdu-index.fits.gz``: ``HDU_INDEX``, ``obs-index.fits.gz``: ``OBS_INDEX``) are made by `write_index`.
-`check_dl3_file` and `check_index` list what a DL3 file or index files miss of the GADF specification.
 """
-import operator
 import re
 from pathlib import Path
 
 import astropy.units as u
 import numpy as np
-from astropy.coordinates import AltAz, SkyCoord
 from astropy.io import fits
 from astropy.table import QTable, Table
 from astropy.time import Time
-from ctapipe.core import QualityQuery
-from pyirf.cuts import evaluate_binned_cut
+from gammapy.utils.time import time_ref_to_dict, time_relative_to_ref
+
+import sst1mpipe
 
 __all__ = [
     "GADF_HDUDOC",
     "GADF_HDUVERS",
     "IRF_HDUS",
-    "check_dl3_file",
-    "check_index",
     "TIME_REFERENCE",
-    "event_selection",
     "events_hdu",
-    "gti_hdu",
-    "irf_hdus",
-    "obs_index_table",
+    "fill_events_header",
+    "create_gti_hdu",
+    "read_irf_hdus_from_file",
+    "create_hdu_index_table",
+    "create_obs_index_table",
     "pointing_hdu",
+    "seconds_since_reference",
     "select_irf_directory",
     "write_index",
 ]
 
 #: HDUs of the point-like IRFs of ctapipe-compute-irf copied to the DL3 files
 IRF_HDUS = ["EFFECTIVE AREA", "ENERGY DISPERSION", "RAD_MAX", "BACKGROUND"]
-#: reference of the times of the DL3 files (MJDREF, TT)
+#: reference of the times of the DL3 files (MJDREF, TT): 2001-01-01, the convention of Fermi-LAT, CTAO and gammapy;
+#: any value is valid since it is written in the headers, but all the DL3 files of an index must share it
 TIME_REFERENCE = Time(51910, format="mjd", scale="tt")
 #: HDUDOC and HDUVERS of the GADF specification
 GADF_HDUDOC = "https://github.com/open-gamma-ray-astro/gamma-astro-data-formats"
@@ -69,36 +68,22 @@ def select_irf_directory(directory, zenith):
     return zeniths[min(zeniths, key=lambda z: abs(z - zenith))]
 
 
-def event_selection(events, cuts, energy_column, gammaness_column):
-    """
-    Mask of the events passing the cuts of ``ctapipe-optimize-event-selection``
-    (`ctapipe.irf.OptimizationResult`): quality criteria, valid energy range, gammaness cut of their
-    reconstructed energy bin (the direction cut, ``RAD_MAX``, is applied by the analysis)
-    """
-    criteria = [criterion for criterion in cuts.quality_query.quality_criteria if criterion != (" ", " ")]
-    mask = QualityQuery(quality_criteria=criteria).get_table_mask(events) if criteria else np.ones(len(events), bool)
-    energy = u.Quantity(events[energy_column], u.TeV)
-    mask &= np.isfinite(energy) & np.isfinite(np.asarray(events[gammaness_column], dtype=float))
-    mask &= (energy >= u.Quantity(cuts.valid_energy.min, u.TeV).min()) & (energy <= u.Quantity(cuts.valid_energy.max, u.TeV).max())
-    gh = evaluate_binned_cut(np.asarray(events[gammaness_column], dtype=float), energy, cuts.gh_cuts, operator.ge)
-    return mask & gh
+def seconds_since_reference(time):
+    """Seconds since `TIME_REFERENCE`: the TIME / START / STOP / TSTART / TSTOP values of the DL3 files"""
+    return time_relative_to_ref(Time(time), time_ref_to_dict(TIME_REFERENCE)).to_value(u.s)
 
 
-def _time(time):
-    """Seconds since `TIME_REFERENCE`"""
-    return (Time(time).tt - TIME_REFERENCE).to_value(u.s)
-
-
-def _time_header(header):
+def _fill_dl3_time_header(header):
     """Reference time of the TIME / START / STOP / TSTART / TSTOP values (GADF general/time)"""
-    header["MJDREFI"] = (int(TIME_REFERENCE.mjd), "[d] Integer part of the time reference MJD")
-    header["MJDREFF"] = (TIME_REFERENCE.mjd % 1, "[d] Fractional part of the time reference MJD")
+    reference = time_ref_to_dict(TIME_REFERENCE)
+    header["MJDREFI"] = (int(reference["MJDREFI"]), "[d] Integer part of the time reference MJD")
+    header["MJDREFF"] = (reference["MJDREFF"], "[d] Fractional part of the time reference MJD")
     header["TIMEUNIT"] = ("s", "Time unit")
     header["TIMESYS"] = ("TT", "Time system")
     header["TIMEREF"] = ("TOPOCENTER", "Time reference")
 
 
-def _gadf_header(header, hduclas1, hduclas2=None):
+def _fill_gadf_dl3_header(header, hduclas1, hduclas2=None):
     """HDUCLASS, HDUDOC, HDUVERS, HDUCLAS1 (and HDUCLAS2) of the GADF specification"""
     header["HDUCLASS"] = ("GADF", "Gamma Astro Data Formats")
     header["HDUDOC"] = GADF_HDUDOC  # no comment: the URL fills the card
@@ -108,7 +93,7 @@ def _gadf_header(header, hduclas1, hduclas2=None):
         header["HDUCLAS2"] = (hduclas2, "Type of HDU")
 
 
-def _location_header(header, location):
+def _fill_location_header(header, location):
     """Earth location of the observatory (GEOLON, GEOLAT, ALTITUDE, as gammapy)"""
     geodetic = location.geodetic
     header["GEOLON"] = (geodetic.lon.to_value(u.deg), "[deg] Longitude of the array")
@@ -116,104 +101,105 @@ def _location_header(header, location):
     header["ALTITUDE"] = (geodetic.height.to_value(u.m), "[m] Altitude of the array")
 
 
-def _creator():
-    import sst1mpipe
-
-    return f"sst1mpipe {sst1mpipe.__version__}"
-
-
-def events_hdu(events, obs_id, location, pointing, start, stop, meta):
+def events_hdu(event_id, energy, direction, gammaness, multiplicity=None):
     """
-    ``EVENTS`` HDU of one observation (GADF events/events): the mandatory columns ``EVENT_ID``,
-    ``TIME``, ``RA``, ``DEC``, ``ENERGY`` and the optional ``ALT``, ``AZ``, ``GAMMANESS`` (and ``MULTIP``),
-    the mandatory header keywords (``ORIGIN``, ``TELESCOP``, ``INSTRUME``, ``CREATOR`` from ``meta``, with
-    defaults)
+    ``EVENTS`` HDU of one observation (GADF events/events), columns only (header: `fill_events_header`):
+    the mandatory ``EVENT_ID``, ``TIME``, ``RA``, ``DEC``, ``ENERGY`` and the optional ``ALT``, ``AZ``,
+    ``GAMMANESS`` (and ``MULTIP``)
 
     Parameters
     ----------
-    events: table with ``event_id``, ``time``, ``energy`` (TeV), ``alt``, ``az``, ``gammaness``, and
-        optionally ``multiplicity`` (number of telescopes of the reconstruction)
+    event_id: array of int
+    energy: Quantity, reconstructed energy
+    direction: SkyCoord in an AltAz frame (obstime: times of the events, location of the array),
+        reconstructed direction
+    gammaness: array of float
+    multiplicity: array of int, optional, number of telescopes of the reconstruction
+    """
+    icrs = direction.icrs
+    table = Table()
+    table["EVENT_ID"] = np.asarray(event_id, dtype=np.int64)
+    table["TIME"] = u.Quantity(seconds_since_reference(direction.obstime), u.s)
+    table["RA"] = icrs.ra.to(u.deg)
+    table["DEC"] = icrs.dec.to(u.deg)
+    table["ENERGY"] = u.Quantity(energy, u.TeV)
+    table["ALT"] = direction.alt.to(u.deg)
+    table["AZ"] = direction.az.to(u.deg)
+    table["GAMMANESS"] = np.asarray(gammaness, dtype=np.float32)
+    if multiplicity is not None:
+        table["MULTIP"] = np.asarray(multiplicity, dtype=np.int16)
+    return fits.BinTableHDU(table, name="EVENTS")
+
+
+def fill_events_header(header, obs_id, obs_mode, location, pointing, start, stop, meta, deadc=1.0):
+    """
+    Mandatory header keywords of the ``EVENTS`` HDU (GADF events/events): observation, times, pointing,
+    location, ``ORIGIN``, ``TELESCOP``, ``INSTRUME``, ``CREATOR`` (defaults, overridden by ``meta``)
+
+    Parameters
+    ----------
+    header: astropy.io.fits.Header, of the ``EVENTS`` HDU
     obs_id: int
+    obs_mode: str, GADF observation mode (``POINTING``, ``DRIFT``, ...)
     location: astropy.coordinates.EarthLocation, of the array
     pointing: SkyCoord (ICRS) of the pointing
     start, stop: astropy.time.Time, of the good time interval
     meta: dict of header keywords (e.g. ``OBJECT``, ``RA_OBJ``, ``DEC_OBJ``, ``ORIGIN``, ``TELESCOP``,
         ``INSTRUME``, ``ALT_PNT``, ``AZ_PNT``)
+    deadc: float, dead time correction factor (LIVETIME / ONTIME), 1: no dead time
     """
-    time = Time(events["time"])
-    altaz = SkyCoord(alt=u.Quantity(events["alt"], u.deg), az=u.Quantity(events["az"], u.deg),
-                     frame=AltAz(obstime=time, location=location))
-    icrs = altaz.icrs
-    table = Table()
-    table["EVENT_ID"] = np.asarray(events["event_id"], dtype=np.int64)
-    table["TIME"] = u.Quantity(_time(time), u.s)
-    table["RA"] = icrs.ra.to(u.deg)
-    table["DEC"] = icrs.dec.to(u.deg)
-    table["ENERGY"] = u.Quantity(events["energy"], u.TeV)
-    table["ALT"] = altaz.alt.to(u.deg)
-    table["AZ"] = altaz.az.to(u.deg)
-    table["GAMMANESS"] = np.asarray(events["gammaness"], dtype=np.float32)
-    if "multiplicity" in events:
-        table["MULTIP"] = np.asarray(events["multiplicity"], dtype=np.int16)
-    hdu = fits.BinTableHDU(table, name="EVENTS")
-    header = hdu.header
-    _gadf_header(header, "EVENTS")
+    _fill_gadf_dl3_header(header, "EVENTS")
     header["OBS_ID"] = (int(obs_id), "Observation identifier")
-    header["OBS_MODE"] = ("POINTING", "Observation mode (wobble: pointing)")
-    _time_header(header)
-    livetime = (stop - start).to_value(u.s)
-    header["TSTART"] = (_time(start), "[s] Start of the observation")
-    header["TSTOP"] = (_time(stop), "[s] End of the observation")
-    header["TELAPSE"] = (_time(stop) - _time(start), "[s] TSTOP - TSTART")
+    header["OBS_MODE"] = (obs_mode, "Observation mode")
+    _fill_dl3_time_header(header)
+    ontime = (stop - start).to_value(u.s)
+    header["TSTART"] = (seconds_since_reference(start), "[s] Start of the observation")
+    header["TSTOP"] = (seconds_since_reference(stop), "[s] End of the observation")
+    header["TELAPSE"] = (ontime, "[s] TSTOP - TSTART")
     # human readable times, in the time system TIMESYS
-    for key, time in (("OBS", start), ("END", stop)):
-        date, clock = time.tt.isot.split("T")
-        header[f"DATE-{key}"] = (date, "Date (TT)")
-        header[f"TIME-{key}"] = (clock, "Time (TT)")
+    header["DATE-OBS"], header["TIME-OBS"] = start.tt.isot.split("T")
+    header["DATE-END"], header["TIME-END"] = stop.tt.isot.split("T")
     header["DATE-BEG"] = (start.tt.isot, "Start of the observation (TT)")
-    header["ONTIME"] = (livetime, "[s] Total good time")
+    header["ONTIME"] = (ontime, "[s] Total good time")
     # TODO: dead time of the cameras, GTI of the observation (issue #252)
-    header["DEADC"] = (1.0, "Dead time correction factor (no dead time)")
-    header["LIVETIME"] = (livetime, "[s] ONTIME * DEADC")
+    header["DEADC"] = (deadc, "Dead time correction factor")
+    header["LIVETIME"] = (ontime * deadc, "[s] ONTIME * DEADC")
     header["RA_PNT"] = (pointing.ra.to_value(u.deg), "[deg] Pointing right ascension")
     header["DEC_PNT"] = (pointing.dec.to_value(u.deg), "[deg] Pointing declination")
     header["RADECSYS"] = ("ICRS", "Equatorial coordinate system")
     header["EQUINOX"] = (2000.0, "Equinox of the coordinates")
-    _location_header(header, location)
+    _fill_location_header(header, location)
     header["EUNIT"] = "TeV"
     header["ORIGIN"] = ("SST-1M Collaboration", "Organisation that created the file")
     header["TELESCOP"] = ("SST-1M", "Telescope")
     header["INSTRUME"] = ("SST-1M", "Instrument")
-    header["CREATOR"] = (_creator(), "Software that created the file")
+    header["CREATOR"] = (f"sst1mpipe {sst1mpipe.__version__}", "Software that created the file")
     header["CREATED"] = (Time.now().utc.isot.split(".")[0], "Creation date (UTC)")
     for key, value in meta.items():
         header[key] = value
-    return hdu
 
 
-def gti_hdu(start, stop):
+def create_gti_hdu(start, stop):
     """``GTI`` HDU: one interval"""
-    table = Table({"START": u.Quantity([_time(start)], u.s), "STOP": u.Quantity([_time(stop)], u.s)})
+    table = Table({"START": u.Quantity([seconds_since_reference(start)], u.s), "STOP": u.Quantity([seconds_since_reference(stop)], u.s)})
     hdu = fits.BinTableHDU(table, name="GTI")
-    _gadf_header(hdu.header, "GTI")
-    _time_header(hdu.header)
+    _fill_gadf_dl3_header(hdu.header, "GTI")
+    _fill_dl3_time_header(hdu.header)
     return hdu
 
 
-def pointing_hdu(time, alt, az, location):
-    """``POINTING`` HDU: the pointing of the telescopes (alt/az, RA/Dec) at the times ``time``"""
-    time = Time(time)
-    altaz = SkyCoord(alt=u.Quantity(alt, u.deg), az=u.Quantity(az, u.deg), frame=AltAz(obstime=time, location=location))
-    table = QTable({"TIME": u.Quantity(_time(time), u.s), "RA_PNT": altaz.icrs.ra.to(u.deg),
+def pointing_hdu(altaz):
+    """``POINTING`` HDU: the pointing of the telescopes, ``altaz`` a SkyCoord in an AltAz frame (with obstime and location)"""
+    table = QTable({"TIME": u.Quantity(seconds_since_reference(altaz.obstime), u.s), "RA_PNT": altaz.icrs.ra.to(u.deg),
                     "DEC_PNT": altaz.icrs.dec.to(u.deg), "ALT_PNT": altaz.alt.to(u.deg), "AZ_PNT": altaz.az.to(u.deg)})
     hdu = fits.BinTableHDU(table, name="POINTING")
-    _gadf_header(hdu.header, "POINTING")
-    _time_header(hdu.header)
-    _location_header(hdu.header, location)
+    _fill_gadf_dl3_header(hdu.header, "POINTING")
+    _fill_dl3_time_header(hdu.header)
+    _fill_location_header(hdu.header, altaz.location)
     return hdu
 
 
-def irf_hdus(irf_file):
+def read_irf_hdus_from_file(irf_file):
     """The HDUs `IRF_HDUS` of a file of ``ctapipe-compute-irf`` (those found)"""
     with fits.open(irf_file) as hdul:
         return [hdul[name].copy() for name in IRF_HDUS if name in hdul]
@@ -221,15 +207,11 @@ def irf_hdus(irf_file):
 
 #: HDU_TYPE of the HDU index per HDUCLAS2 of the IRF HDUs (GADF data_storage/hdu_index)
 _IRF_TYPES = {"EFF_AREA": "aeff", "EDISP": "edisp", "RAD_MAX": "rad_max", "BKG": "bkg", "PSF": "psf", "RPSF": "psf"}
-#: HDU_TYPE and HDU_CLASS of the GADF specification
-GADF_HDU_TYPES = {"events", "gti", "aeff", "psf", "edisp", "bkg", "rad_max"}
-GADF_HDU_CLASSES = {"events", "gti", "aeff_2d", "aeff_3d", "edisp_2d", "psf_table", "psf_3gauss", "psf_king",
-                    "bkg_2d", "bkg_3d", "rad_max_2d"}
 
 
-def _hdu_rows(path, directory):
+def _read_hdu_index_rows(path, directory):
     """
-    Rows of the HDU index of the HDUs of a DL3 file: EVENTS, GTI and the IRFs (the HDU types of the
+    Rows of the HDU index (hdu-index.fits.gz) for one DL3 file, from its HDU headers: EVENTS, GTI and the IRFs (the HDU types of the
     GADF specification; the POINTING HDU is in the files, not in the index)
     """
     file_dir = str(path.parent.absolute().relative_to(directory.absolute(), walk_up=True))
@@ -258,22 +240,20 @@ _OBS_COLUMNS = [
 ]
 
 
-def obs_index_table(dl3_files):
+def create_obs_index_table(dl3_files):
     """
     Observation index (GADF data_storage/obs_index, HDU ``OBS_INDEX``) of DL3 files, from their
     ``EVENTS`` headers: the required columns ``OBS_ID``, ``OBS_MODE``, ``RA_PNT``, ``DEC_PNT``,
     ``TSTART``, ``TSTOP`` and optional ones (``ALT_PNT``, ``AZ_PNT``, ``ZEN_PNT``, ``ONTIME``,
-    ``LIVETIME``, ``DEADC``, dates, telescopes, ``OBJECT``, ``TMID``, ``EVENT_COUNT``, ``QUALITY``);
+    ``LIVETIME``, ``DEADC``, dates, telescopes, ``OBJECT``, ``TMID``, ``EVENT_COUNT``);
     header: GADF keywords, reference time and location of the observatory (of the first file, the same
     for all)
     """
-    headers = [fits.getheader(path, "EVENTS") for path in dl3_files]
-    rows = []
-    for header in headers:
+    rows = [fits.getheader(path, "EVENTS") for path in dl3_files]
+    for header in rows:
         for key in ("MJDREFI", "MJDREFF", "TIMESYS"):
-            if header.get(key) != headers[0].get(key):
+            if header.get(key) != rows[0].get(key):
                 raise ValueError(f"OBS_ID {header['OBS_ID']}: {key} differs from the other DL3 files")
-        rows.append(header)
     table = Table()
     for name, unit in _OBS_COLUMNS:
         if not all(name in header for header in rows):
@@ -284,10 +264,9 @@ def obs_index_table(dl3_files):
         table["ZEN_PNT"] = 90 * u.deg - table["ALT_PNT"].quantity
     table["TMID"] = (table["TSTART"].quantity + table["TSTOP"].quantity) / 2
     table["EVENT_COUNT"] = [header["NAXIS2"] for header in rows]
-    table["QUALITY"] = np.full(len(rows), -1, dtype=np.int16)  # unknown
     table.meta["EXTNAME"] = "OBS_INDEX"
     header = fits.Header()
-    _gadf_header(header, "INDEX", "OBS")
+    _fill_gadf_dl3_header(header, "INDEX", "OBS")
     if rows:
         for key in ("MJDREFI", "MJDREFF", "TIMEUNIT", "TIMESYS", "TIMEREF", "GEOLON", "GEOLAT", "ALTITUDE",
                     "TELESCOP", "ORIGIN"):
@@ -297,11 +276,27 @@ def obs_index_table(dl3_files):
     return table
 
 
+def create_hdu_index_table(dl3_files, directory):
+    """
+    HDU index (GADF data_storage/hdu_index, HDU ``HDU_INDEX``) of DL3 files: one row per HDU
+    (`_read_hdu_index_rows`), ``FILE_DIR`` relative to ``directory``, the directory of the index file
+    """
+    hdu_table = Table(rows=[row for path in dl3_files for row in _read_hdu_index_rows(Path(path), Path(directory))] or None,
+                      names=["OBS_ID", "HDU_TYPE", "HDU_CLASS", "FILE_DIR", "FILE_NAME", "HDU_NAME", "SIZE"],
+                      dtype=[np.int64, str, str, str, str, str, np.int64])
+    hdu_table["SIZE"].unit = u.byte
+    hdu_table.meta["EXTNAME"] = "HDU_INDEX"
+    header = fits.Header()
+    _fill_gadf_dl3_header(header, "INDEX", "HDU")
+    hdu_table.meta.update(header)
+    return hdu_table
+
+
 def write_index(dl3_files, directory):
     """
     Index files (GADF data_storage) of DL3 files with their point-like IRFs (``RAD_MAX``, 2D
-    background), in ``directory``, paths relative to it: ``hdu-index.fits.gz`` (``HDU_INDEX``) and
-    ``obs-index.fits.gz`` (``OBS_INDEX``, `obs_index_table`)
+    background), in ``directory``, paths relative to it: ``hdu-index.fits.gz`` (``HDU_INDEX``, `create_hdu_index_table`) and
+    ``obs-index.fits.gz`` (``OBS_INDEX``, `create_obs_index_table`)
 
     Returns
     -------
@@ -312,122 +307,6 @@ def write_index(dl3_files, directory):
     dl3_files = sorted(Path(path) for path in dl3_files)
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
-    hdu_table = Table(rows=[row for path in dl3_files for row in _hdu_rows(path, directory)] or None,
-                      names=["OBS_ID", "HDU_TYPE", "HDU_CLASS", "FILE_DIR", "FILE_NAME", "HDU_NAME", "SIZE"],
-                      dtype=[np.int64, str, str, str, str, str, np.int64])
-    hdu_table["SIZE"].unit = u.byte
-    hdu_table.meta["EXTNAME"] = "HDU_INDEX"
-    header = fits.Header()
-    _gadf_header(header, "INDEX", "HDU")
-    hdu_table.meta.update(header)
-    hdu_table.write(directory / "hdu-index.fits.gz", overwrite=True)
-    obs_index_table(dl3_files).write(directory / "obs-index.fits.gz", overwrite=True)
+    create_hdu_index_table(dl3_files, directory).write(directory / "hdu-index.fits.gz", overwrite=True)
+    create_obs_index_table(dl3_files).write(directory / "obs-index.fits.gz", overwrite=True)
     return DataStore.from_dir(directory)
-
-
-#: mandatory columns and header keywords of the GADF specification per HDU (HDUCLAS1)
-_MANDATORY = {
-    "EVENTS": (["EVENT_ID", "TIME", "RA", "DEC", "ENERGY"],
-               ["HDUCLASS", "HDUDOC", "HDUVERS", "HDUCLAS1", "OBS_ID", "TSTART", "TSTOP", "ONTIME", "LIVETIME",
-                "DEADC", "OBS_MODE", "RA_PNT", "DEC_PNT", "EQUINOX", "RADECSYS", "ORIGIN", "TELESCOP", "INSTRUME",
-                "CREATOR", "MJDREFI", "MJDREFF", "TIMEUNIT", "TIMESYS", "TIMEREF", "GEOLON", "GEOLAT", "ALTITUDE"]),
-    "GTI": (["START", "STOP"], ["HDUCLASS", "HDUCLAS1", "MJDREFI", "MJDREFF", "TIMEUNIT", "TIMESYS", "TIMEREF"]),
-    "POINTING": (["TIME", "RA_PNT", "DEC_PNT"],
-                 ["HDUCLASS", "HDUCLAS1", "MJDREFI", "MJDREFF", "TIMEUNIT", "TIMESYS", "TIMEREF", "GEOLON",
-                  "GEOLAT", "ALTITUDE"]),
-}
-_IRF_COLUMNS = {"AEFF_2D": ["ENERG_LO", "ENERG_HI", "THETA_LO", "THETA_HI", "EFFAREA"],
-                "EDISP_2D": ["ENERG_LO", "ENERG_HI", "MIGRA_LO", "MIGRA_HI", "THETA_LO", "THETA_HI", "MATRIX"],
-                "BKG_2D": ["ENERG_LO", "ENERG_HI", "THETA_LO", "THETA_HI", "BKG"],
-                "RAD_MAX_2D": ["ENERG_LO", "ENERG_HI", "THETA_LO", "THETA_HI", "RAD_MAX"]}
-
-
-def _check_hdu(hdu, columns, keywords):
-    problems = [f"{hdu.name}: no column {name}" for name in columns if name not in hdu.columns.names]
-    problems += [f"{hdu.name}: no keyword {key}" for key in keywords if key not in hdu.header]
-    return problems
-
-
-def check_dl3_file(path):
-    """
-    What a DL3 file misses of the GADF specification (mandatory columns and header keywords of
-    ``EVENTS``, ``GTI``, ``POINTING``; point-like IRFs: ``HDUCLAS1-4``, columns, ``RAD_MAX_2D`` or the
-    keyword ``RAD_MAX``; float64 times; ``DEADC`` in [0, 1])
-
-    Returns
-    -------
-    list of str: the problems (empty: the file follows the specification)
-    """
-    problems = []
-    with fits.open(path) as hdul:
-        names = [hdu.name for hdu in hdul]
-        for name in ("EVENTS", "GTI"):
-            if name not in names:
-                problems.append(f"no {name} HDU")
-        for name, (columns, keywords) in _MANDATORY.items():
-            if name in names:
-                problems += _check_hdu(hdul[name], columns, keywords)
-        for name, column in (("EVENTS", "TIME"), ("GTI", "START"), ("GTI", "STOP"), ("POINTING", "TIME")):
-            if name in names and column in hdul[name].columns.names and hdul[name].columns[column].format != "D":
-                problems.append(f"{name}: {column} is not float64")
-        if "EVENTS" in names:
-            header = hdul["EVENTS"].header
-            if not 0 <= header.get("DEADC", -1) <= 1:
-                problems.append("EVENTS: DEADC not in [0, 1]")
-            if header.get("OBS_MODE") not in ("POINTING", "RASTER", "SLEW", "SCAN", "DRIFT"):
-                problems.append(f"EVENTS: OBS_MODE {header.get('OBS_MODE')}")
-        point_like, rad_max = False, False
-        for hdu in hdul[1:]:
-            header = hdu.header
-            if header.get("HDUCLAS1") != "RESPONSE":
-                continue
-            problems += _check_hdu(hdu, _IRF_COLUMNS.get(header.get("HDUCLAS4"), []),
-                                   ["HDUCLASS", "HDUDOC", "HDUVERS", "HDUCLAS2", "HDUCLAS3", "HDUCLAS4"])
-            if header.get("HDUCLAS3") not in ("POINT-LIKE", "FULL-ENCLOSURE"):
-                problems.append(f"{hdu.name}: HDUCLAS3 {header.get('HDUCLAS3')}")
-            if header.get("HDUCLAS4", "").lower() not in GADF_HDU_CLASSES:
-                problems.append(f"{hdu.name}: HDUCLAS4 {header.get('HDUCLAS4')}")
-            point_like |= header.get("HDUCLAS3") == "POINT-LIKE"
-            rad_max |= header.get("HDUCLAS4") == "RAD_MAX_2D" or "RAD_MAX" in header
-        if point_like and not rad_max:
-            problems.append("point-like IRFs without RAD_MAX_2D HDU nor RAD_MAX keyword")
-    return problems
-
-
-def check_index(directory):
-    """
-    What the index files of a directory miss of the GADF specification (``HDU_INDEX``: columns,
-    ``HDU_TYPE`` and ``HDU_CLASS`` values, files; ``OBS_INDEX``: required columns; header keywords)
-
-    Returns
-    -------
-    list of str: the problems (empty: the index files follow the specification)
-    """
-    directory = Path(directory)
-    problems = []
-    for file, extname, hduclas2, columns in (
-        ("hdu-index.fits.gz", "HDU_INDEX", "HDU", ["OBS_ID", "HDU_TYPE", "HDU_CLASS", "FILE_DIR", "FILE_NAME", "HDU_NAME"]),
-        ("obs-index.fits.gz", "OBS_INDEX", "OBS", ["OBS_ID", "OBS_MODE", "RA_PNT", "DEC_PNT", "TSTART", "TSTOP"]),
-    ):
-        path = directory / file
-        if not path.is_file():
-            problems.append(f"no {file}")
-            continue
-        with fits.open(path) as hdul:
-            if extname not in hdul:
-                problems.append(f"{file}: no HDU {extname}")
-                continue
-            hdu = hdul[extname]
-            problems += _check_hdu(hdu, columns, ["HDUCLASS", "HDUDOC", "HDUVERS", "HDUCLAS1", "HDUCLAS2"])
-            if hdu.header.get("HDUCLAS1") != "INDEX" or hdu.header.get("HDUCLAS2") != hduclas2:
-                problems.append(f"{file}: HDUCLAS1/2 not INDEX/{hduclas2}")
-            if extname == "HDU_INDEX":
-                table = Table(hdu.data)
-                for row in table:
-                    if row["HDU_TYPE"] not in GADF_HDU_TYPES:
-                        problems.append(f"{file}: HDU_TYPE {row['HDU_TYPE']}")
-                    if row["HDU_CLASS"] not in GADF_HDU_CLASSES:
-                        problems.append(f"{file}: HDU_CLASS {row['HDU_CLASS']}")
-                    if not (directory / row["FILE_DIR"] / row["FILE_NAME"]).is_file():
-                        problems.append(f"{file}: no file {row['FILE_DIR']}/{row['FILE_NAME']}")
-    return problems

@@ -16,9 +16,6 @@ from astropy.time import Time
 from ctapipe.io import read_table
 from scipy.optimize import curve_fit
 
-from sst1mpipe.io import load_config, load_dl1_sst1m
-from sst1mpipe.performance import get_mc_info, get_weights
-from sst1mpipe.performance.spectra import DAMPE_P_He_SPECTRUM
 
 DEFAULT_CUTS = {}
 DEFAULT_CUTS["zenith"]             = [0,70]
@@ -107,63 +104,6 @@ def plot_rates_from_slow_data(dl3_files):
     ax.set_ylabel('Rate [Hz]')
     plt.legend()
     return ax
-
-def get_MC_dist_mono(tel_setup,
-                     MC_proton_file,
-                     config_file,
-                     zenith,
-                     Q_bins):
-
-    mc_config = load_config(config_file)
-    dl2_mc_proton = load_dl1_sst1m(MC_proton_file,
-                                  tel=tel_setup,
-                                  config=mc_config,
-                                  table='astropy')
-
-    mc_info_proton = get_mc_info(MC_proton_file, config=mc_config)
-
-    dl2_mc_proton  = get_weights(dl2_mc_proton,
-                                 mc_info=mc_info_proton,
-                                 obs_time=1*u.s,
-                                 target_spectrum=DAMPE_P_He_SPECTRUM)
-
-    rates_mc,_ = np.histogram(dl2_mc_proton["camera_frame_hillas_intensity"],
-                                       weights=dl2_mc_proton["weight"],
-                                       bins=Q_bins)
-    diff_rates_mc = rates_mc/(Q_bins[1:]-Q_bins[:-1])/np.cos(zenith*u.deg)
-
-
-    return diff_rates_mc
-
-def write_MC_dist(tel_setup,
-                  MC_proton_file,
-                  config_file,
-                  zenith,
-                  outdir,
-                  Q_bins=None):
-    if Q_bins is None:
-        Q_bins = np.geomspace(10, 1e5, 300)
-    res_dict = {}
-    res_dict["low"] = Q_bins[:-1]
-    res_dict["high"] = Q_bins[1:]
-    res_dict["center"] = (Q_bins[:-1] + Q_bins[1:]) / 2
-
-    if tel_setup=='stereo':
-        tel_setups = ['tel_001','tel_002']
-    else:
-        tel_setups = [tel_setup]
-    for tel in tel_setups:
-        diff_rates_mc = get_MC_dist_mono(tel,
-                                         MC_proton_file,
-                                         config_file,
-                                         zenith,
-                                         Q_bins)
-
-        res_dict["diff_rate_zenCorected_"+tel] = diff_rates_mc
-
-    res_df = pd.DataFrame(res_dict)
-    outfile = outdir+f'/MC_{tel_setup}_intensity_hist.h5'
-    res_df.to_hdf(outfile,'intensity_hist')
 
 def getmask(key,sel_dict,DQ_table):
     mask = (DQ_table[key]>=sel_dict[key][0]) & (DQ_table[key]<=sel_dict[key][1])
