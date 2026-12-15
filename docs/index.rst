@@ -29,6 +29,7 @@ Github `repository <https://github.com/SST-1M-collaboration/sst1mpipe>`_
    event_stream
    ml_reconstruction
    camera_event_type
+   filter_events
    sst1mpipe_monitoring
    stereo_combination
    sst1m_analysis_workflow
