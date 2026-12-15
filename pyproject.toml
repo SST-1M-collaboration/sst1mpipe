@@ -131,6 +131,7 @@ sst1mpipe-optimize-event-selection = "sst1mpipe.scripts.optimize_event_selection
 sst1mpipe-compute-irf = "sst1mpipe.scripts.compute_irf:main"
 sst1mpipe-plot-irfs = "sst1mpipe.scripts.sst1mpipe_plot_irfs_tool:main"
 sst1mpipe-dl2-dl3 = "sst1mpipe.scripts.sst1mpipe_dl2_dl3_tool:main"
+sst1mpipe-filter-events = "sst1mpipe.scripts.sst1mpipe_filter_events_tool:main"
 
 # EventSource implementations found by ctapipe.io.EventSource
 [project.entry-points.ctapipe_io]
