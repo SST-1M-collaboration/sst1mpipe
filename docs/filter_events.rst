@@ -32,6 +32,7 @@ Options:
 - ``-o`` / ``--output``: output HDF5 file. The name is the user's: the tool adds no extension.
 - ``-t`` / ``--event-type``: event type to keep, repeatable (e.g. ``SKY_PEDESTAL``, ``DARK_PEDESTAL``, ``SUBARRAY``).
 - ``-m`` / ``--max-events``: maximum number of events read.
+- ``--progress``: show a progress bar.
 - ``--overwrite``: replace an existing output file.
 - ``--DataWriter.write_r0_waveforms=False``, ``--DataWriter.write_r1_waveforms=True``, ...: data levels written.
 

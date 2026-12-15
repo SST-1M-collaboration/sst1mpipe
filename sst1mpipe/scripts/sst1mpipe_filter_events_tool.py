@@ -5,8 +5,9 @@ ctapipe DataWriter (R0 waveforms by default, other levels with the ``DataWriter.
 """
 from ctapipe.containers import EventType
 from ctapipe.core import Tool
-from ctapipe.core.traits import Int, List, Path, UseEnum, flag
+from ctapipe.core.traits import Bool, Int, List, Path, UseEnum, flag
 from ctapipe.io import DataWriter, EventSource
+from tqdm import tqdm
 
 
 class FilterEventsTool(Tool):
@@ -30,6 +31,7 @@ class FilterEventsTool(Tool):
         UseEnum(EventType), minlen=1, help="Event types to keep (EventType names, e.g. SKY_PEDESTAL)"
     ).tag(config=True)
     max_events = Int(None, allow_none=True, help="Maximum number of events to read").tag(config=True)
+    progress_bar = Bool(False, help="Show a progress bar").tag(config=True)
 
     aliases = {
         ("i", "input"): "FilterEventsTool.input_url",
@@ -37,7 +39,10 @@ class FilterEventsTool(Tool):
         ("t", "event-type"): "FilterEventsTool.event_types",
         ("m", "max-events"): "FilterEventsTool.max_events",
     }
-    flags = flag("overwrite", "DataWriter.overwrite", "overwrite the output file", "do not overwrite the output file")
+    flags = {
+        **flag("progress", "FilterEventsTool.progress_bar", "show a progress bar", "do not show a progress bar"),
+        **flag("overwrite", "DataWriter.overwrite", "overwrite the output file", "do not overwrite the output file"),
+    }
     classes = [DataWriter]
 
     def setup(self):
@@ -46,11 +51,17 @@ class FilterEventsTool(Tool):
         self.event_source = self.enter_context(
             EventSource(input_url=self.input_url, max_events=self.max_events, parent=self))
         self.writer = self.enter_context(DataWriter(event_source=self.event_source, parent=self))
+        self.log.info("Saving the events of types: %s", ", ".join(t.name for t in self.event_types))
+        self.n_saved = 0
 
     def start(self):
-        for event in self.event_source:
+        for event in tqdm(self.event_source, desc="Filtering", disable=not self.progress_bar):
             if event.trigger.event_type in self.event_types:
                 self.writer(event)
+                self.n_saved += 1
+
+    def finish(self):
+        self.log.info("Saved %d events in %s", self.n_saved, self.writer.output_path)
 
 
 def main():
