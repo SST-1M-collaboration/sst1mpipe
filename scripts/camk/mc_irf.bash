@@ -12,8 +12,8 @@
 #    (diffuse gammas), with the benchmarks (sensitivity, resolutions)
 # 3. sst1mpipe-plot-irfs: one figure per quantity in plots/
 # Spectra of the SST-1M Crab paper: Crab Nebula of MAGIC, protons weighted to protons + helium
-# (IRF_BACKGROUND=p_he, or protons; sst1mpipe.performance.irf_tools).
-# Task n i + j: zenith angle i, mode j (n modes, IRF_MODES).
+# (IRF_BACKGROUND=p_he, or protons, sst1mpipe-compute-irf).
+# Task 3 i + j: zenith angle i, mode j.
 
 #SBATCH --job-name=mc-irf
 #SBATCH --nodes=1
@@ -22,18 +22,14 @@
 #SBATCH --qos=long
 #SBATCH --partition=pctacamk
 #SBATCH --mem-per-cpu=8GB
-#SBATCH --output=/home/%u/logs/%x-%A_%a.out
-#SBATCH --error=/home/%u/logs/%x-%A_%a.err
 
 source "${SST1MPIPE_ROOT:-${SLURM_SUBMIT_DIR:-.}}/scripts/camk/common.bash"
 
 read -ra ZENITHS <<< "${MC_ZENITHS}"
-# IRF_MODES: the DL2 versions (default tel1 tel2 stereo, see mc_dl1_dl2.bash)
-read -ra MODES <<< "${IRF_MODES:-tel1 tel2 stereo}"
-N_MODES=${#MODES[@]}
+MODES=(tel1 tel2 stereo)
 TASK=${SLURM_ARRAY_TASK_ID:-0}
-ZENITH=${ZENITHS[TASK / N_MODES]}
-MODE=${MODES[TASK % N_MODES]}
+ZENITH=${ZENITHS[TASK / 3]}
+MODE=${MODES[TASK % 3]}
 
 CONFIGS=()
 DL2="${MC_DIRECTORY}/dl2/${MODELS_NAME}/ze${ZENITH}/${MODE}"

@@ -17,8 +17,6 @@
 #SBATCH --qos=long
 #SBATCH --partition=pctacamk
 #SBATCH --mem-per-cpu=8GB
-#SBATCH --output=/home/%u/logs/%x-%A_%a.out
-#SBATCH --error=/home/%u/logs/%x-%A_%a.err
 
 source "${SST1MPIPE_ROOT:-${SLURM_SUBMIT_DIR:-.}}/scripts/camk/common.bash"
 

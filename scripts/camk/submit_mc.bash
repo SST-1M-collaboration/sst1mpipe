@@ -8,12 +8,12 @@
 #   bash scripts/camk/submit_mc.bash
 # Paths and settings: scripts/camk/sst1mpipe.env (or SST1MPIPE_ENV=<file>).
 # MC_START: first step, dl1 (default), merge, train, dl2 or irf: the steps before were done by a
-# previous submission (e.g. MC_START=irf IRF_CUTS=paper: the IRFs with other cuts).
+# previous submission (e.g. MC_START=irf IRF_CUTS=optimized: the IRFs with other cuts), see docs/camk_simulations.rst.
 
 export SST1MPIPE_ROOT="${SST1MPIPE_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
 CONDA_ENV="" source "${SST1MPIPE_ROOT}/scripts/camk/common.bash"
 SCRIPTS="${SST1MPIPE_ROOT}/scripts/camk"
-mkdir -p "${MC_DIRECTORY}/lists"
+mkdir -p "${MC_DIRECTORY}/lists" "${MC_LOGS}"
 
 STEPS=(dl1 merge train dl2 irf)
 MC_START="${MC_START:-dl1}"
@@ -26,15 +26,13 @@ run() {
     [[ "${step}" == "$1" ]] && return 1
   done
 }
-# sbatch with the dependency on the previous job (if any)
+# sbatch with the dependency on the previous job (if any), logs in MC_LOGS
 submit() {
   local dependency=$1
   shift
-  if [[ -n "${dependency}" ]]; then
-    sbatch --parsable --dependency="${dependency}" "$@"
-  else
-    sbatch --parsable "$@"
-  fi
+  local options=(--parsable --output="${MC_LOGS}/%x-%A_%a.out" --error="${MC_LOGS}/%x-%A_%a.err")
+  [[ -n "${dependency}" ]] && options+=(--dependency="${dependency}")
+  sbatch "${options[@]}" "$@"
 }
 
 R0_JOBS=()
@@ -50,7 +48,7 @@ if run dl1; then
         exit 1
       fi
       N_TASKS=$(( (N + MC_FILES_PER_TASK - 1) / MC_FILES_PER_TASK ))
-      R0_JOBS+=("$(sbatch --parsable --array="0-$((N_TASKS - 1))" --export="ALL,PARTICLE=${PARTICLE},ZENITH=${ZENITH}" \
+      R0_JOBS+=("$(submit "" --array="0-$((N_TASKS - 1))" --export="ALL,PARTICLE=${PARTICLE},ZENITH=${ZENITH}" \
         "${SCRIPTS}/mc_r0_dl1.bash")")
       echo "${PARTICLE} zenith ${ZENITH} deg: ${N} files, ${N_TASKS} tasks, job ${R0_JOBS[-1]}"
     done
