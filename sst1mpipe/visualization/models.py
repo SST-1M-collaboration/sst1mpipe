@@ -97,7 +97,7 @@ def plot_classifier_performance(cv_tables, prefix, directory, stem):
         paths.append(save(fig, directory / f"{stem}_{label}_roc.png", f"ROC curve, {label}"))
 
         fig, ax = figure()
-        ctaplot.plot_roc_curve_gammanessper_energy(
+        ctaplot.plot_roc_curve_gammaness_per_energy(
             truth, gammaness, quantity(table["true_energy"], u.TeV), gamma_label=1,
             energy_bins=ENERGY_BINS[::4], ax=ax,
         )
