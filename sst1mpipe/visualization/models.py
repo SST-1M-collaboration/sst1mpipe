@@ -85,7 +85,7 @@ def plot_feature_importance(features, importances, label):
     ax.barh([FEATURE_LABELS.get(features[i], features[i]) for i in order], importances[order],
             color=COLORS[0], label=label)
     ax.axvline(1 / len(features), color=MUTED, lw=1, ls="--", label=r"$1/N_\mathrm{features}$")
-    ax.set(xlabel="importance", xlim=(0, 1))
+    ax.set(xlabel="importance", xlim=(0, min(1, importances.max() + 0.1)))
     ax.grid(axis="y", visible=False)
     ax.legend(loc="lower right")
     return fig, ax
