@@ -71,19 +71,19 @@ def plot_feature_importances(models, features, directory, stem, title):
     for label, model in models.items():
         parts = {"": model} if not isinstance(model, tuple) else {"_norm": model[0], "_sign": model[1]}
         for suffix, part in parts.items():
-            fig, ax = plot_feature_importance(features, part.feature_importances_)
             name = {"": "", "_norm": " (disp norm)", "_sign": " (disp sign)"}[suffix]
-            paths.append(save(fig, directory / f"{stem}_{label}_feature_importance{suffix}.png",
-                              f"{title}, {label}{name}"))
+            fig, ax = plot_feature_importance(features, part.feature_importances_,
+                                              f"{title} {label.replace('tel', 'tel ')}{name}")
+            paths.append(save(fig, directory / f"{stem}_{label}_feature_importance{suffix}.png"))
     return paths
 
 
-def plot_feature_importance(features, importances):
+def plot_feature_importance(features, importances, label):
     """Horizontal bars of the feature importances, most important on top, with the 1/N level"""
     order = np.argsort(importances)
     fig, ax = plt.subplots(figsize=(7, max(3, 0.35 * len(features))))
     ax.barh([FEATURE_LABELS.get(features[i], features[i]) for i in order], importances[order],
-            color=COLORS[0])
+            color=COLORS[0], label=label)
     ax.axvline(1 / len(features), color=MUTED, lw=1, ls="--", label=r"$1/N_\mathrm{features}$")
     ax.set(xlabel="importance", xlim=(0, 1))
     ax.grid(axis="y", visible=False)
