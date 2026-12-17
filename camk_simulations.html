@@ -1,0 +1,229 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Models and IRFs from simulations on camk &mdash; sst1mpipe 0.32.0b1 documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/togglebutton.css?v=13237357" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=f2c71901"></script>
+      <script src="_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script>let toggleHintShow = 'Click to show';</script>
+      <script>let toggleHintHide = 'Click to hide';</script>
+      <script>let toggleOpenOnPrint = 'true';</script>
+      <script src="_static/togglebutton.js?v=4a39c7ea"></script>
+      <script>var togglebuttonSelector = '.toggle, .admonition.dropdown';</script>
+      <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Tutorials" href="tutorials/index.html" />
+    <link rel="prev" title="SST-1M analysis workflow" href="sst1m_analysis_workflow.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="index.html" class="icon icon-home">
+            sst1mpipe
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="introduction.html">Introduction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="data_processing.html">Processing the data with the ctapipe tools</a></li>
+<li class="toctree-l1"><a class="reference internal" href="event_sources.html">Event sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="event_stream.html">Stream of the processed events</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ml_reconstruction.html">DL1 to DL2 with the ctapipe reconstructors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="camera_event_type.html">Trigger type of the camera events</a></li>
+<li class="toctree-l1"><a class="reference internal" href="filter_events.html">Keeping events of some types: sst1mpipe-filter-events</a></li>
+<li class="toctree-l1"><a class="reference internal" href="sst1mpipe_monitoring.html">Monitoring of a run: <code class="docutils literal notranslate"><span class="pre">sst1mpipe-monitoring</span></code></a></li>
+<li class="toctree-l1"><a class="reference internal" href="stereo_combination.html">Combining the stereo events: <code class="docutils literal notranslate"><span class="pre">sst1mpipe-stereo</span></code></a></li>
+<li class="toctree-l1"><a class="reference internal" href="sst1m_analysis_workflow.html">SST-1M analysis workflow</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Models and IRFs from simulations on camk</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#steps">Steps</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#starting-from-a-later-step-mc-start">Starting from a later step: <code class="docutils literal notranslate"><span class="pre">MC_START</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="#several-zenith-angles">Several zenith angles</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#irf-cuts">IRF cuts</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="tutorials/index.html">Tutorials</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">sst1mpipe</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Models and IRFs from simulations on camk</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/camk_simulations.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="models-and-irfs-from-simulations-on-camk">
+<span id="camk-simulations"></span><h1>Models and IRFs from simulations on camk<a class="headerlink" href="#models-and-irfs-from-simulations-on-camk" title="Link to this heading"></a></h1>
+<p>The scripts of <code class="docutils literal notranslate"><span class="pre">scripts/camk</span></code> train the models and compute the IRFs from the simulations on the
+camk cluster (SLURM): R0 -&gt; DL1 -&gt; merge -&gt; training -&gt; DL2 -&gt; IRFs. The data of a night (R0 -&gt; DL3)
+are processed by the scripts of <code class="docutils literal notranslate"><span class="pre">scripts/daily</span></code>, see <a class="reference internal" href="data_processing.html#data-processing"><span class="std std-ref">Processing the data with the ctapipe tools</span></a>.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>bash<span class="w"> </span>scripts/camk/submit_mc.bash
+</pre></div>
+</div>
+<p>The submit script runs on the login node and submits the jobs with their dependencies. Paths and
+settings are in <code class="docutils literal notranslate"><span class="pre">scripts/camk/sst1mpipe.env</span></code> (default simulations:
+<code class="docutils literal notranslate"><span class="pre">/work/se3/jurysek/sst1m_crab_paper_mc</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;particle&gt;/zenith_&lt;zenith&gt;deg/</span></code>); every variable can be
+set in the environment instead. The logs of the jobs are written next to the outputs, in
+<code class="docutils literal notranslate"><span class="pre">$MC_LOGS</span></code> (default <code class="docutils literal notranslate"><span class="pre">$MC_DIRECTORY/logs</span></code>).</p>
+<section id="steps">
+<h2>Steps<a class="headerlink" href="#steps" title="Link to this heading"></a></h2>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 25.0%" />
+<col style="width: 75.0%" />
+</colgroup>
+<tbody>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mc_r0_dl1.bash</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">sst1mpipe-process</span></code>, <code class="docutils literal notranslate"><span class="pre">MC_FILES_PER_TASK</span></code> simtel files per array task, per particle and
+zenith angle (<code class="docutils literal notranslate"><span class="pre">MC_ZENITHS</span></code>)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mc_merge.bash</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">sst1mpipe-merge</span></code>, one array task per merged file (5 per zenith angle): training
+(<code class="docutils literal notranslate"><span class="pre">MC_TRAIN_FRACTION</span></code>) and test files of each zenith angle in <code class="docutils literal notranslate"><span class="pre">merged/ze&lt;z&gt;/</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mc_merge_train.bash</span></code></p></td>
+<td><p>with several training zenith angles (<code class="docutils literal notranslate"><span class="pre">MC_TRAIN_ZENITHS</span></code>): their training files in
+<code class="docutils literal notranslate"><span class="pre">merged/train_&lt;MODELS_NAME&gt;/</span></code>, one array task per particle</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mc_train.bash</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">sst1mpipe-train-*</span></code>: energy, particle classifier and disp models in
+<code class="docutils literal notranslate"><span class="pre">models/&lt;MODELS_NAME&gt;/mono/</span></code> (image parameters) and <code class="docutils literal notranslate"><span class="pre">models/&lt;MODELS_NAME&gt;/stereo/</span></code> (image
+parameters and the impact distance and <code class="docutils literal notranslate"><span class="pre">h_max</span></code> of the HillasReconstructor, events with both
+telescopes), with plots</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mc_dl1_dl2.bash</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">sst1mpipe-apply-models</span></code> on the test files of each zenith angle:
+<code class="docutils literal notranslate"><span class="pre">dl2/&lt;MODELS_NAME&gt;/ze&lt;z&gt;/stereo</span></code> (stereo models, events with both telescopes, direction
+combined by <code class="docutils literal notranslate"><span class="pre">StereoDispSignClosestCombiner</span></code> as in the SST-1M Crab paper), <code class="docutils literal notranslate"><span class="pre">tel1</span></code>, <code class="docutils literal notranslate"><span class="pre">tel2</span></code>
+(mono models, one telescope alone); the random forests use the <code class="docutils literal notranslate"><span class="pre">MC_DL2_CPUS</span></code> CPUs of each task
+(default 16, <code class="docutils literal notranslate"><span class="pre">--n-jobs</span></code>)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mc_irf.bash</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">sst1mpipe-optimize-event-selection</span></code>, <code class="docutils literal notranslate"><span class="pre">sst1mpipe-compute-irf</span></code> (ctapipe IRF tools with the
+Crab Nebula spectrum of MAGIC and protons + helium of the paper): point-like and full enclosure
+IRFs per zenith angle and mode (<code class="docutils literal notranslate"><span class="pre">tel1</span></code>, <code class="docutils literal notranslate"><span class="pre">tel2</span></code>, <code class="docutils literal notranslate"><span class="pre">stereo</span></code>), in
+<code class="docutils literal notranslate"><span class="pre">irf/&lt;MODELS_NAME&gt;/&lt;IRF_CUTS&gt;/&lt;mode&gt;/ze&lt;z&gt;/</span></code>, with their figures (<code class="docutils literal notranslate"><span class="pre">plots/</span></code>,
+<code class="docutils literal notranslate"><span class="pre">sst1mpipe-plot-irfs</span></code>)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mc_irf_comparison.bash</span></code></p></td>
+<td><p>figures of the three modes together, with the Crab paper as dashed lines, in
+<code class="docutils literal notranslate"><span class="pre">irf/&lt;MODELS_NAME&gt;/&lt;IRF_CUTS&gt;/comparison/ze&lt;z&gt;/</span></code></p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="starting-from-a-later-step-mc-start">
+<h2>Starting from a later step: <code class="docutils literal notranslate"><span class="pre">MC_START</span></code><a class="headerlink" href="#starting-from-a-later-step-mc-start" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">MC_START</span></code> is the first step submitted: <code class="docutils literal notranslate"><span class="pre">dl1</span></code> (default, everything), <code class="docutils literal notranslate"><span class="pre">merge</span></code>, <code class="docutils literal notranslate"><span class="pre">train</span></code>, <code class="docutils literal notranslate"><span class="pre">dl2</span></code>
+or <code class="docutils literal notranslate"><span class="pre">irf</span></code>. The steps before it are not run: their outputs must already be in <code class="docutils literal notranslate"><span class="pre">MC_DIRECTORY</span></code> from a
+previous submission with the same settings (<code class="docutils literal notranslate"><span class="pre">MC_ZENITHS</span></code>, <code class="docutils literal notranslate"><span class="pre">MC_TRAIN_ZENITHS</span></code>). For example, the
+IRFs again with the optimized cuts, from the DL2 already there:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">MC_START</span><span class="o">=</span>irf<span class="w"> </span><span class="nv">IRF_CUTS</span><span class="o">=</span>optimized<span class="w"> </span>bash<span class="w"> </span>scripts/camk/submit_mc.bash
+</pre></div>
+</div>
+</section>
+<section id="several-zenith-angles">
+<h2>Several zenith angles<a class="headerlink" href="#several-zenith-angles" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">MODELS_NAME</span></code> is made of the zenith angles of the training, <code class="docutils literal notranslate"><span class="pre">ze20</span></code> or <code class="docutils literal notranslate"><span class="pre">ze20_30</span></code>
+(<code class="docutils literal notranslate"><span class="pre">MC_TRAIN_ZENITHS</span></code>, default <code class="docutils literal notranslate"><span class="pre">MC_ZENITHS</span></code>): the models, DL2 and IRFs of different trainings do
+not overwrite each other. E.g. a new zenith angle (ze30) and models trained on ze20 and ze30, the files
+of ze20 being already merged:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">MC_ZENITHS</span><span class="o">=</span><span class="s2">"30"</span><span class="w"> </span><span class="nv">MC_TRAIN_ZENITHS</span><span class="o">=</span><span class="s2">"20 30"</span><span class="w"> </span>bash<span class="w"> </span>scripts/camk/submit_mc.bash
+</pre></div>
+</div>
+<p>and then the DL2 and IRFs of ze20 with these models:
+<code class="docutils literal notranslate"><span class="pre">MC_START=dl2</span> <span class="pre">MC_ZENITHS=&quot;20&quot;</span> <span class="pre">MC_TRAIN_ZENITHS=&quot;20</span> <span class="pre">30&quot;</span></code>. The simulations of the zenith angles have
+the same CORSIKA runs (obs_id): in the training files of several zenith angles, the obs_ids of each
+zenith angle are shifted by zenith × 10000000 (<code class="docutils literal notranslate"><span class="pre">sst1mpipe-merge</span> <span class="pre">--obs-id-offset</span></code>).</p>
+</section>
+<section id="irf-cuts">
+<h2>IRF cuts<a class="headerlink" href="#irf-cuts" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">IRF_CUTS=paper</span></code> (default: fixed cuts of arXiv:2506.01733, 60 % gamma efficiency per energy bin and
+one theta cut of 80 % containment) or <code class="docutils literal notranslate"><span class="pre">optimized</span></code> (best sensitivity). The background is weighted to
+protons + helium (<code class="docutils literal notranslate"><span class="pre">IRF_BACKGROUND=p_he</span></code>, or <code class="docutils literal notranslate"><span class="pre">protons</span></code>).</p>
+<p>Comparison with the published performance (<code class="docutils literal notranslate"><span class="pre">ref:</span></code>: IRF directories of
+<code class="docutils literal notranslate"><span class="pre">sst1mpipe/resources/reference</span></code>, e.g. the SST-1M Crab paper, <code class="docutils literal notranslate"><span class="pre">crab_paper_2025/&lt;mode&gt;/ze&lt;z&gt;</span></code>, see
+<code class="docutils literal notranslate"><span class="pre">sst1mpipe-plot-irfs</span> <span class="pre">--help</span></code>):</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>sst1mpipe-plot-irfs<span class="w"> </span>--irf<span class="w"> </span><span class="nv">stereo</span><span class="o">=</span><span class="nv">$MC_DIRECTORY</span>/irf/ze20/paper/stereo/ze20<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--reference<span class="w"> </span><span class="s2">"paper 30°=ref:crab_paper_2025/stereo/ze30"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--reference<span class="w"> </span><span class="s2">"paper 20°=ref:crab_paper_2025/stereo/ze20"</span><span class="w"> </span>-o<span class="w"> </span>plots_paper
+</pre></div>
+</div>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="sst1m_analysis_workflow.html" class="btn btn-neutral float-left" title="SST-1M analysis workflow" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="tutorials/index.html" class="btn btn-neutral float-right" title="Tutorials" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2024, SST-1M collaboration.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
