@@ -57,8 +57,8 @@ FEATURE_LABELS = {
     "morphology_n_islands": "number of islands",
     "HillasReconstructor_h_max": r"$h_\mathrm{max}$",
     "HillasReconstructor_tel_impact_distance": "impact distance",
-    "HillasReconstructor_alt": "stereo altitude",
-    "HillasReconstructor_az": "stereo azimuth",
+    "HillasReconstructor_alt": "altitude",
+    "HillasReconstructor_az": "azimuth",
 }
 
 
