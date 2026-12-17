@@ -55,7 +55,7 @@ FEATURE_LABELS = {
     "concentration_pixel": "concentration pixel",
     "morphology_n_pixels": "number of pixels",
     "morphology_n_islands": "number of islands",
-    "HillasReconstructor_h_max": r"stereo $H_\mathrm{max}$",
+    "HillasReconstructor_h_max": r"stereo $h_\mathrm{max}$",
     "HillasReconstructor_tel_impact_distance": "stereo impact distance",
     "HillasReconstructor_alt": "stereo altitude",
     "HillasReconstructor_az": "stereo azimuth",
