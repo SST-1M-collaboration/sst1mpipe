@@ -37,7 +37,7 @@ FEATURE_LABELS = {
     "hillas_wl": "width / length",
     "hillas_skewness": "skewness",
     "hillas_kurtosis": "kurtosis",
-    "hillas_psi": r"orientation $\psi$",
+    "hillas_psi": r"$\psi$",
     "hillas_r": r"centroid distance $r$",
     "hillas_phi": r"centroid angle $\phi$",
     "hillas_fov_lon": "centroid FoV lon.",
