@@ -88,7 +88,7 @@ class TrainingWithModelPlots(Tool):
             for tel_type, tel_model in model._models.items()
         }
         paths = model_plots.plot_feature_importances(models, model.features, self.plot_dir, stem,
-                                                     title=f"{self.plot_title}: feature importances")
+                                                     title=self.plot_title)
         cv = cross_validation_per_telescope(self.cross_validate, subarray)
         if cv:
             paths += self.plot_performance(cv, model.prefix, self.plot_dir, stem)
