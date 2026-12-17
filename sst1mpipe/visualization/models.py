@@ -30,7 +30,7 @@ __all__ = [
 
 # plot labels of the model features, a feature missing here is shown with its column name
 FEATURE_LABELS = {
-    "hillas_intensity": "intensity (p.e.)",
+    "hillas_intensity": "intensity",
     "log_hillas_intensity": r"$\log_{10}$ intensity",
     "hillas_length": "length",
     "hillas_width": "width",
