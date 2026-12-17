@@ -28,6 +28,39 @@ __all__ = [
     "plot_disp_performance",
 ]
 
+# plot labels of the model features, a feature missing here is shown with its column name
+FEATURE_LABELS = {
+    "hillas_intensity": "intensity (p.e.)",
+    "log_hillas_intensity": r"$\log_{10}$ intensity",
+    "hillas_length": "length",
+    "hillas_width": "width",
+    "hillas_wl": "width / length",
+    "hillas_skewness": "skewness",
+    "hillas_kurtosis": "kurtosis",
+    "hillas_psi": r"orientation $\psi$",
+    "hillas_r": r"centroid distance $r$",
+    "hillas_phi": r"centroid angle $\phi$",
+    "hillas_fov_lon": "centroid FoV lon.",
+    "hillas_fov_lat": "centroid FoV lat.",
+    "camera_frame_hillas_x": r"centroid $x$",
+    "camera_frame_hillas_y": r"centroid $y$",
+    "timing_slope": "time gradient",
+    "timing_intercept": "time intercept",
+    "leakage_intensity_width_1": "leakage (1 ring)",
+    "leakage_intensity_width_2": "leakage (2 rings)",
+    "leakage_pixels_width_1": "leakage pixels (1 ring)",
+    "leakage_pixels_width_2": "leakage pixels (2 rings)",
+    "concentration_core": "concentration core",
+    "concentration_cog": "concentration c.o.g.",
+    "concentration_pixel": "concentration pixel",
+    "morphology_n_pixels": "number of pixels",
+    "morphology_n_islands": "number of islands",
+    "HillasReconstructor_h_max": r"stereo $H_\mathrm{max}$",
+    "HillasReconstructor_tel_impact_distance": "stereo impact distance",
+    "HillasReconstructor_alt": "stereo altitude",
+    "HillasReconstructor_az": "stereo azimuth",
+}
+
 
 def plot_feature_importances(models, features, directory, stem, title):
     """
@@ -38,13 +71,24 @@ def plot_feature_importances(models, features, directory, stem, title):
     for label, model in models.items():
         parts = {"": model} if not isinstance(model, tuple) else {"_norm": model[0], "_sign": model[1]}
         for suffix, part in parts.items():
-            fig, ax = plt.subplots(figsize=(max(7, 0.55 * len(features)), 5))
-            ctaplot.plot_feature_importance(features, part.feature_importances_, ax=ax)
-            ax.set(ylabel="importance", ylim=(0, 1))
+            fig, ax = plot_feature_importance(features, part.feature_importances_)
             name = {"": "", "_norm": " (disp norm)", "_sign": " (disp sign)"}[suffix]
             paths.append(save(fig, directory / f"{stem}_{label}_feature_importance{suffix}.png",
                               f"{title}, {label}{name}"))
     return paths
+
+
+def plot_feature_importance(features, importances):
+    """Horizontal bars of the feature importances, most important on top, with the 1/N level"""
+    order = np.argsort(importances)
+    fig, ax = plt.subplots(figsize=(7, max(3, 0.35 * len(features))))
+    ax.barh([FEATURE_LABELS.get(features[i], features[i]) for i in order], importances[order],
+            color=COLORS[0])
+    ax.axvline(1 / len(features), color=MUTED, lw=1, ls="--", label=r"$1/N_\mathrm{features}$")
+    ax.set(xlabel="importance", xlim=(0, 1))
+    ax.grid(axis="y", visible=False)
+    ax.legend(loc="lower right")
+    return fig, ax
 
 
 def plot_energy_performance(cv_tables, prefix, directory, stem):
